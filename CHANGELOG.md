@@ -18,7 +18,6 @@ Erste Veröffentlichung. Für Toast Flipper **1.0.2** und Mano-Loader **1.0.0**.
 - **Story-Level ersetzen** im Level Builder: Du wählst eine vorhandene Mod oder legst eine neue an, wie im Dev Level Builder.
 - Ersetzte Story-Level schicken keine Zeiten an die globalen Bestenlisten.
 - Übersetzungen für alle neuen Texte in allen Sprachen des Spiels.
-- Die Taste **Esc** für die Einstellungen ist entfernt, weil das Spiel sie seit 1.0.2 selbst hat.
 - Solange die Mod an ist, läuft das Spiel offline.
 
 ---
@@ -37,5 +36,4 @@ First release. For Toast Flipper **1.0.2** and Mano-Loader **1.0.0**.
 - **Replace story level** in the Level Builder: pick an existing mod or make a new one, like in the Dev Level Builder.
 - Replaced story levels send no times to the global leaderboards.
 - Translations for all new texts in every language of the game.
-- The **Esc** key for the settings is removed, because the game has it itself since 1.0.2.
 - While the mod is on, the game runs offline.
