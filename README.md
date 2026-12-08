@@ -1,6 +1,6 @@
 # Developer Tools
 
-**Version 1.0.0** · für / for Toast Flipper **1.0.2** · von / by Mano-Craft · empfohlen / recommended: **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
+**Version 1.0.1** · für / for Toast Flipper **1.0.3** · von / by Mano-Craft · empfohlen / recommended: **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
 
 **[Deutsch](#deutsch) · [English](#english)**
 

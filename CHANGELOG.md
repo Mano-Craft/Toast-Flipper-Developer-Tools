@@ -6,34 +6,24 @@
 
 ## Deutsch
 
-### 1.0.0 – 3. Dezember 2026
+### 1.0.1 – 7. Dezember 2026
 
-Erste Veröffentlichung. Für Toast Flipper **1.0.2** und Mano-Loader **1.0.0**.
+Für Toast Flipper **1.0.3** und Mano-Loader **1.0.2**.
 
-- **Cheats:** Krümel hinzufügen und zurücksetzen, Story-Level freischalten und wieder sperren, Super schwer freischalten und sperren, Skins, Spuren und Cursor in der Sammlung freischalten und sperren.
-- **Mods** und **Texture Packs** als Knöpfe im Hauptmenü.
-- **Dev Level Builder** unter Multiplayer, anstelle der Community Levels. Öffnet den Level-Editor des Spiels.
-- **Level in eine Mod speichern:** Nach dem Speichern im Dev Level Builder wählst du eine vorhandene Mod oder legst eine neue an. Das Level bleibt so auch nach einem Neustart, und ausschalten bringt das Original zurück.
-- **Level Builder:** „Als JSON exportieren“ speichert das Level als `.json`-Datei im Format eines Story-Levels in einer Mod.
-- **Story-Level ersetzen** im Level Builder: Du wählst eine vorhandene Mod oder legst eine neue an, wie im Dev Level Builder.
-- Ersetzte Story-Level schicken keine Zeiten an die globalen Bestenlisten.
-- Übersetzungen für alle neuen Texte in allen Sprachen des Spiels.
-- Solange die Mod an ist, läuft das Spiel offline.
+- **Angepasst an Toast Flipper 1.0.3:** Die Spieldateien, die Developer Tools mitbringt (`i18n.js`, `ui/game-ui.js`, `levels.js`, `community-levels.js`, `online-leaderboard.js`), enthalten jetzt die Änderungen des Spiel-Updates, zum Beispiel die Einstellung **Dark mode**, die neuen Teile im Level-Editor (Knopf, Barriere, Himmelssäge) und das neue Konto mit Cloud-Spielstand.
+- Alle Funktionen von Developer Tools bleiben wie bisher.
+- Übersetzungen für die neuen Texte von Mano-Loader 1.0.2.
+- Für Toast Flipper 1.0.2 passt diese Version nicht mehr.
 
 ---
 
 ## English
 
-### 1.0.0 – December 3, 2026
+### 1.0.1 – December 7, 2026
 
-First release. For Toast Flipper **1.0.2** and Mano-Loader **1.0.0**.
+For Toast Flipper **1.0.3** and Mano-Loader **1.0.2**.
 
-- **Cheats:** add and reset crumbs, unlock and lock story levels again, unlock and lock Super Hard, unlock and lock skins, trails and cursors in the collection.
-- **Mods** and **Texture Packs** buttons in the main menu.
-- **Dev Level Builder** under Multiplayer, in place of Community Levels. Opens the game's level editor.
-- **Save levels into a mod:** after saving in the Dev Level Builder you pick an existing mod or make a new one. The level then stays after a restart, and turning the mod off brings the original back.
-- **Level Builder:** "Export as json" saves the level as a `.json` file in the format of a story level in a mod.
-- **Replace story level** in the Level Builder: pick an existing mod or make a new one, like in the Dev Level Builder.
-- Replaced story levels send no times to the global leaderboards.
-- Translations for all new texts in every language of the game.
-- While the mod is on, the game runs offline.
+- **Updated for Toast Flipper 1.0.3:** the game files Developer Tools brings (`i18n.js`, `ui/game-ui.js`, `levels.js`, `community-levels.js`, `online-leaderboard.js`) now contain the changes of the game update, for example the **Dark mode** setting, the new level editor parts (button, barrier, sky saw) and the new account with cloud save.
+- All features of Developer Tools stay as before.
+- Translations for the new texts of Mano-Loader 1.0.2.
+- This version no longer fits Toast Flipper 1.0.2.

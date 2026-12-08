@@ -1,11 +1,16 @@
 import { ONLINE_SERVER_URL } from './online-leaderboard-config.js';
 import { getIdentity } from './identity.js';
+import { IS_IOS } from './platform.js';
 import { decodeGhost, encodeGhost } from './ghost-code.js';
 import { isStoryOverridden } from './story-overrides.js';
 
-export const LOGIN_REQUIRED_MESSAGE = 'Start the game through Steam to post times, publish and like levels.';
-// Same text as the worker's refusal in getLevel.
-export const COMMUNITY_LOGIN_MESSAGE = 'Start the game through Steam to play community levels.';
+// iOS signs in with Game Center (platform-login.js), the desktop game with Steam.
+export const LOGIN_REQUIRED_MESSAGE = IS_IOS
+  ? 'Sign in to Game Center to post times, publish and like levels.'
+  : 'Start the game through Steam to post times, publish and like levels.';
+export const COMMUNITY_LOGIN_MESSAGE = IS_IOS
+  ? 'Sign in to Game Center to play community levels.'
+  : 'Start the game through Steam to play community levels.';
 
 const REQUEST_TIMEOUT_MS = 8000;
 const SKIN_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -34,6 +39,7 @@ export async function serverRequest(path, options = {}) {
   if (!response.ok) {
     const error = new Error(payload?.error || `Online request failed (${response.status}).`);
     error.status = response.status; // 422: a top run whose ghost failed its check
+    error.data = payload; // e.g. the cloud save's revision on a 409 (cloud-save.js)
     throw error;
   }
   return payload;

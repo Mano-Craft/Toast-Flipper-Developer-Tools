@@ -4,7 +4,9 @@ import { getLanguage, showLanguagePicker } from '../i18n.js';
 import { DEMO_CONTENT_ONLY, openStorePage } from '../edition.js';
 import { LEGAL_LINKS } from '../legal-links.js';
 import { IS_DEV } from '../dev-flags.js';
-import { canUseOnline } from '../identity.js';
+import { canUseOnline, getIdentity } from '../identity.js';
+import { IS_IOS } from '../platform.js';
+import { AccountPage, confirmReportName, showCloudConflict } from './account-ui.js';
 import {
   CURSORS, DIAMOND_GOLDS, getActiveCursor, getPodium, isCursorUnlocked, refreshPodium, selectCursor, unlockCursorCheat,
   lockCursorCheat, isCursorCheatOnly,
@@ -210,10 +212,14 @@ export class GameUI {
       DEMO_CONTENT_ONLY
         ? { label: 'Wishlist', action: () => openStorePage() }
         : { label: 'Endless Mode', action: () => this._runScreenTransition(() => this.onEndlessMode()) },
-      { label: 'Multiplayer', action: () => this.onMultiplayer() },
+      // Demo: the slot is drawn locked; clicking it explains the full game.
+      { label: 'Multiplayer', action: () => this.onMultiplayer(), locked: DEMO_CONTENT_ONLY },
       { label: 'Shop', action: () => this.onShop() },
       { label: 'Settings', action: () => this.onSettingsToggle(true) },
-      { label: 'Exit', action: () => this.onExit() },
+      // iOS apps may not quit themselves: the slot opens the account instead.
+      IS_IOS
+        ? { label: 'Account', action: () => this.openAccountSettings() }
+        : { label: 'Exit', action: () => this.onExit() },
     ];
     this.mainMenuMasks = [];
     this.mainMenuLabels = [];
@@ -232,6 +238,7 @@ export class GameUI {
         mask:url('${maskPath}') center / 100% 100% no-repeat;
       `;
       this.mainMenuStage.appendChild(dimLayer);
+      if (button.locked) dimLayer.style.opacity = '0.6';
       this.mainMenuMasks.push(dimLayer);
 
       const label = document.createElement('div');
@@ -243,6 +250,13 @@ export class GameUI {
         font:400 42px 'Lonos',system-ui,sans-serif; line-height:1.05;
         text-shadow:2px 2px 0 rgba(0,0,0,0.58); pointer-events:none; white-space:nowrap;
       `;
+      if (button.locked) {
+        label.style.color = '#b9aa9c';
+        const lock = document.createElement('span');
+        lock.textContent = '🔒';
+        lock.style.cssText = 'margin-left:0.35em; font-size:0.7em; filter:grayscale(1);';
+        label.appendChild(lock);
+      }
       this.mainMenuStage.appendChild(label);
       this.mainMenuLabels.push(label);
 
@@ -719,7 +733,54 @@ export class GameUI {
     this.difficultyOverlay.style.display = 'none';
   }
 
-  // Shown at launch while the account has a leaderboard ban (steam-login.js),
+  // Demo only: Multiplayer (races, community levels, the level builder) is not
+  // in the demo build at all, so its menu slot asks the player to buy the game.
+  showBuyFullGame() {
+    this.buyFullGameOverlay?.remove();
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+      pointer-events:auto; z-index:120; background:rgba(0,0,0,0.68);
+    `;
+    const panel = document.createElement('div');
+    panel.style.cssText = `
+      position:relative; box-sizing:border-box; width:min(500px, calc(100vw - 28px));
+      max-height:calc(100% - 20px); overflow-y:auto;
+      padding:44px 40px 34px; color:#332014; text-align:center;
+      filter:drop-shadow(0 14px 28px rgba(0,0,0,0.5));
+    `;
+    overlay.appendChild(panel);
+    this._addNineSliceFrame(panel, 42);
+
+    const line = (text, css) => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.cssText = css;
+      panel.appendChild(el);
+      return el;
+    };
+    const body = 'font-size:17px; line-height:1.35; color:#6f4527; margin-bottom:12px;';
+    line('Multiplayer', 'font-size:31px; font-weight:900; color:#332014; text-shadow:2px 2px 0 #fff; margin-bottom:18px;');
+    line('Races, community levels and the level builder are only in the full game.', body);
+    line('Buy the full game to play multiplayer!', body);
+
+    const close = () => {
+      overlay.remove();
+      if (this.buyFullGameOverlay === overlay) this.buyFullGameOverlay = null;
+    };
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:10px;';
+    const buy = this._actionButton('Buy the full game');
+    buy.onclick = () => { openStorePage(); close(); };
+    const back = this._actionButton('Back');
+    back.onclick = close;
+    row.append(buy, back);
+    panel.appendChild(row);
+    this.buyFullGameOverlay = overlay;
+    this.uiWrap.appendChild(overlay);
+  }
+
+  // Shown at launch while the account has a leaderboard ban (platform-login.js),
   // so a banned player learns why their times are gone instead of only
   // meeting a refused submit. The date is formatted in the game's language.
   showLeaderboardBan(until) {
@@ -758,6 +819,54 @@ export class GameUI {
     const ok = this._actionButton('OK');
     ok.style.marginTop = '10px';
     ok.onclick = () => overlay.remove();
+    panel.appendChild(ok);
+    this.uiWrap.appendChild(overlay);
+  }
+
+  // A personal note from the developer (German, not translated), optionally
+  // with the first frame of a toast sprite sheet. See Game.showGamboWelcome.
+  showDeveloperMessage({ title, lines = [], image = null, onClose = null }) {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('translate', 'no');
+    overlay.style.cssText = `
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+      pointer-events:auto; z-index:130; background:rgba(0,0,0,0.68);
+    `;
+    const panel = document.createElement('div');
+    panel.style.cssText = `
+      position:relative; box-sizing:border-box; width:min(500px, calc(100vw - 28px));
+      max-height:calc(100% - 20px); overflow-y:auto;
+      padding:44px 40px 34px; color:#332014; text-align:center;
+      filter:drop-shadow(0 14px 28px rgba(0,0,0,0.5));
+    `;
+    overlay.appendChild(panel);
+    this._addNineSliceFrame(panel, 42);
+
+    const line = (text, css) => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.cssText = css;
+      panel.appendChild(el);
+      return el;
+    };
+    line(title, 'font-size:31px; font-weight:900; color:#332014; text-shadow:2px 2px 0 #fff; margin-bottom:18px;');
+    if (image) {
+      const toast = document.createElement('div');
+      // 16 frames of a square sheet: show the first (lying flat).
+      toast.style.cssText = `
+        width:140px; height:140px; margin:0 auto 14px;
+        background:url("${image}") 0 0 / 1600% 100% no-repeat; image-rendering:auto;
+      `;
+      panel.appendChild(toast);
+    }
+    for (const text of lines) line(text, 'font-size:17px; line-height:1.35; color:#6f4527; margin-bottom:12px;');
+
+    const ok = this._actionButton('OK');
+    ok.style.marginTop = '10px';
+    ok.onclick = () => {
+      overlay.remove();
+      onClose?.();
+    };
     panel.appendChild(ok);
     this.uiWrap.appendChild(overlay);
   }
@@ -867,7 +976,10 @@ export class GameUI {
   _setMainMenuHover(index) {
     this.mainMenuHovered = index;
     this.mainMenuMasks.forEach((mask, maskIndex) => {
-      mask.style.opacity = maskIndex === index ? (this.mainMenuPressed === index ? '0.58' : '0.34') : '0';
+      // A locked slot (Multiplayer in the demo) stays dimmed.
+      const rest = this.mainMenuButtons[maskIndex]?.locked ? 0.6 : 0;
+      const hover = this.mainMenuPressed === index ? 0.58 : 0.34;
+      mask.style.opacity = String(maskIndex === index ? Math.max(rest + 0.12, hover) : rest);
     });
     if (index >= 0) {
       this.mainMenuStatus.style.opacity = '0';
@@ -1754,7 +1866,8 @@ export class GameUI {
       this.collectionNotice = message;
       this._renderCollectionItems();
     };
-    this.collectionPanel.appendChild(redeemRow);
+    // App Store rules: no codes that unlock items outside Apple's own offer codes.
+    if (!IS_IOS) this.collectionPanel.appendChild(redeemRow);
 
     this.collectionGrid = document.createElement('div');
     this.collectionGrid.style.cssText = 'flex:1; min-height:0; overflow:auto; display:grid; align-content:start; grid-template-columns:repeat(auto-fill,minmax(min(170px, 42vw),1fr)); gap:12px; padding:4px 4px 12px;';
@@ -2046,7 +2159,7 @@ export class GameUI {
     summary.style.cssText = 'grid-column:1 / -1; text-align:center; font-size:15px; font-weight:bold; color:#8e5b34; line-height:1.35;';
     summary.textContent = canUseOnline()
       ? `Podium places held: ${podium.gold} gold · ${podium.silver} silver · ${podium.bronze} bronze · ${podium.community} community`
-      : 'Start the game through Steam to earn podium cursors.';
+      : IS_IOS ? 'Sign in to Game Center to earn podium cursors.' : 'Start the game through Steam to earn podium cursors.';
     const rule = document.createElement('div');
     rule.style.cssText = 'font-weight:normal; font-size:13px;';
     rule.textContent = 'Hold a top-3 time on any story level. Lose the place and the cursor goes with it.';
@@ -2196,7 +2309,7 @@ export class GameUI {
     this.settingsPanel = document.createElement('div');
     this.settingsPanel.style.cssText = `
       position:relative; box-sizing:border-box; width:min(460px, calc(100vw - 28px));
-      min-height:520px; max-height:calc(100vh - 28px); overflow:auto;
+      min-height:min(520px, calc(100vh - 28px)); max-height:calc(100vh - 28px); overflow:auto;
       padding:42px 42px 34px; color:#332014; display:flex; flex-direction:column;
       filter:drop-shadow(0 14px 28px rgba(0,0,0,0.45));
     `;
@@ -2210,16 +2323,16 @@ export class GameUI {
 
     // Section tabs. Each section is a page; only the chosen one is shown.
     const tabRow = document.createElement('div');
-    tabRow.style.cssText = 'display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:20px;';
+    tabRow.style.cssText = 'display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-bottom:20px;';
     this.settingsPanel.appendChild(tabRow);
     const pageHost = document.createElement('div');
     pageHost.style.cssText = 'flex:1; margin-bottom:18px;';
     this.settingsPanel.appendChild(pageHost);
     this.settingsTabs = {};
     this.settingsPages = {};
-    for (const [id, label] of [['general', 'General'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']]) {
+    for (const [id, label] of [['general', 'General'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['account', 'Account']]) {
       const tab = this._actionButton(label);
-      tab.style.cssText += ' min-height:38px; padding:6px 2px; font-size:14px;';
+      tab.style.cssText += ' min-height:38px; padding:6px 2px; font-size:13px;';
       tab.onclick = () => this.showSettingsTab(id);
       tabRow.appendChild(tab);
       const page = document.createElement('div');
@@ -2275,6 +2388,10 @@ export class GameUI {
       this.onSettingsChange?.({ stretch: checked });
     });
     this.stretchHint = this._settingsHint(graphics, '');
+    this.darkModeToggle = this._settingsCheckbox(graphics, 'Dark mode', (checked) => {
+      this.onSettingsChange?.({ darkMode: checked });
+    });
+    this._settingsHint(graphics, 'Dims the background so the toast and obstacles stand out.');
 
     // Audio
     [this.musicSlider, this.musicVolumeLabel] = this._settingsSlider(audio, 'Music volume', musicVolume,
@@ -2299,6 +2416,9 @@ export class GameUI {
       this.onSettingsChange?.({ recenterMouse: checked });
     });
     this._settingsHint(gameplay, 'The cursor stays where you started aiming, so the next flip is ready without moving the mouse back.');
+
+    // Account: name, linked platforms, cloud save (ui/account-ui.js).
+    this.accountPage = new AccountPage(this, this.settingsPages.account);
 
     const footer = document.createElement('div');
     footer.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:10px;';
@@ -2341,6 +2461,7 @@ export class GameUI {
   showSettingsTab(id) {
     this.settingsTab = id;
     this._stopBindingCapture();
+    if (id === 'account') void this.accountPage?.refresh();
     for (const [name, page] of Object.entries(this.settingsPages)) {
       const active = name === id;
       page.style.display = active ? 'flex' : 'none';
@@ -2348,6 +2469,16 @@ export class GameUI {
       tab.style.background = active ? '#c8843c' : '#5c3a21';
       tab.style.borderColor = active ? '#ffcf7a' : '#8e5b34';
     }
+  }
+
+  openAccountSettings() {
+    this.onSettingsToggle(true);
+    this.showSettingsTab('account');
+  }
+
+  // The cloud save and this device disagree (cloud-save.js): keep one.
+  showCloudConflict(choice) {
+    showCloudConflict(this, choice);
   }
 
   // Reflects the Graphics + Gameplay preferences (settings.js) in the panel.
@@ -2359,6 +2490,7 @@ export class GameUI {
       : 'Full detail.';
     this.fpsCycler.textContent = fpsLabel(settings.fpsLimit);
     this.resolutionCycler.textContent = resolutionLabel(settings.resolution);
+    this.darkModeToggle.checked = settings.darkMode;
     this.stretchToggle.checked = settings.stretch;
     this.stretchToggle.disabled = !settings.resolution;
     this.stretchToggle.parentElement.style.opacity = settings.resolution ? '1' : '0.5';
@@ -2538,22 +2670,109 @@ export class GameUI {
     return button;
   }
 
+  // A panel whose content is taller than the window (Multiplayer and the
+  // community screens on a short laptop window, or a phone laid out 600 px
+  // tall) is scaled down to fit, so its lower part doesn't sit cut off under
+  // the frame. Content that wouldn't fit even at MIN_PANEL_ZOOM (a long level
+  // list) stays full size and the body scrolls.
+  // `margin` is the room left around the panel (its max-height was
+  // calc(100vh - margin)).
+  _fitPanelToWindow(panel, margin = 28) {
+    const MIN_PANEL_ZOOM = 0.7;
+    let queued = false;
+    const fit = () => {
+      queued = false;
+      const host = panel.parentElement;
+      if (!host || panel.offsetParent === null) return; // hidden
+      // Measure the natural height at full size, then fit.
+      panel.style.zoom = '1';
+      panel.style.maxHeight = 'none';
+      const needed = panel.offsetHeight;
+      const room = Math.max(120, host.clientHeight - margin);
+      // A long list scrolls anyway, so it stays full size.
+      const zoom = room / needed;
+      const rounded = zoom < 1 && zoom >= MIN_PANEL_ZOOM ? Math.floor(zoom * 100) / 100 : 1;
+      panel.style.zoom = rounded < 1 ? String(rounded) : '';
+      // Lengths inside a zoomed element are scaled too, so the cap is divided.
+      panel.style.maxHeight = `${room / rounded}px`;
+    };
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(fit);
+    };
+    window.addEventListener('resize', queue);
+    // New screen content (and text fitting in it); the panel's own style
+    // changes are this function's and are left out.
+    new MutationObserver((mutations) => {
+      if (mutations.every((m) => m.target === panel && m.type === 'attributes')) return;
+      queue();
+    }).observe(panel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] });
+    // The overlay being shown.
+    if (panel.parentElement) {
+      new MutationObserver(queue).observe(panel.parentElement, { attributes: true, attributeFilter: ['style'] });
+    }
+    queue();
+  }
+
   _addNineSliceFrame(panel, slice) {
-    const frame = document.createElement('div');
-    frame.setAttribute('aria-hidden', 'true');
     panel.style.isolation = 'isolate';
-    frame.style.cssText = 'position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden;';
+    const scrolls = /auto|scroll/.test(`${panel.style.overflow} ${panel.style.overflowY}`);
+    const frame = this._nineSliceLayer(slice, true);
+    frame.style.zIndex = '-1';
+    panel.insertBefore(frame, panel.firstChild);
+    if (!scrolls) return;
+
+    // A panel that scrolls itself (Settings, Shop, … on a short window): the
+    // frame follows the scroll so it stays put, and a second copy of its
+    // edges (no middle) lies over the content, so scrolled text slides under
+    // the frame instead of running past it. The padding is at least the frame
+    // width, so nothing hides under the edges at either end.
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const padding = panel.style[`padding${side}`] || '0px';
+      panel.style[`padding${side}`] = `max(${padding}, ${slice}px)`;
+    }
+    const edges = this._nineSliceLayer(slice, false);
+    edges.style.zIndex = '5';
+    panel.appendChild(edges);
+    const layers = [frame, edges];
+    const follow = () => {
+      const offset = `translate(${panel.scrollLeft}px, ${panel.scrollTop}px)`;
+      for (const layer of layers) layer.style.transform = offset;
+    };
+    panel.addEventListener('scroll', follow, { passive: true });
+    // The moved layers count as content, so a page that got shorter (another
+    // settings tab) couldn't scroll back up: they let go for a frame first.
+    let pending = false;
+    new MutationObserver((mutations) => {
+      if (pending || mutations.every((m) => frame.contains(m.target) || edges.contains(m.target))) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        for (const layer of layers) layer.style.transform = '';
+        if (edges !== panel.lastElementChild) panel.appendChild(edges);
+        follow();
+      });
+    }).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  }
+
+  _nineSliceLayer(slice, withMiddle) {
+    const layer = document.createElement('div');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText = 'position:absolute; inset:0; pointer-events:none; overflow:hidden;';
     const overlap = 1;
     const positions = [0, slice - overlap, `calc(100% - ${slice + overlap}px)`];
     const sizes = [slice + overlap, `calc(100% - ${slice * 2}px + ${overlap * 2}px)`, slice + overlap];
+    const px = (value) => (typeof value === 'number' ? `${value}px` : value);
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
+        if (!withMiddle && row === 1 && col === 1) continue;
         const tile = document.createElement('div');
-        tile.style.cssText = `position:absolute; left:${typeof positions[col] === 'number' ? `${positions[col]}px` : positions[col]}; top:${typeof positions[row] === 'number' ? `${positions[row]}px` : positions[row]}; width:${typeof sizes[col] === 'number' ? `${sizes[col]}px` : sizes[col]}; height:${typeof sizes[row] === 'number' ? `${sizes[row]}px` : sizes[row]}; background-image:url('assets/ui/uifaces.png'); background-repeat:no-repeat; background-size:300% 300%; background-position:${col * 50}% ${row * 50}%; image-rendering:auto;`;
-        frame.appendChild(tile);
+        tile.style.cssText = `position:absolute; left:${px(positions[col])}; top:${px(positions[row])}; width:${px(sizes[col])}; height:${px(sizes[row])}; background-image:url('assets/ui/uifaces.png'); background-repeat:no-repeat; background-size:300% 300%; background-position:${col * 50}% ${row * 50}%; image-rendering:auto;`;
+        layer.appendChild(tile);
       }
     }
-    panel.insertBefore(frame, panel.firstChild);
+    return layer;
   }
 
   _hideScreensExcept(activeScreen = null) {
@@ -3106,6 +3325,12 @@ export class GameUI {
       name.style.overflow = 'hidden';
       name.style.textOverflow = 'ellipsis';
       name.style.whiteSpace = 'nowrap';
+      // Clicking another player's name offers to report it (account-ui.js).
+      if (canUseOnline() && entry.username !== getIdentity().name) {
+        name.style.cursor = 'pointer';
+        name.title = 'Report name';
+        name.onclick = () => confirmReportName(this, entry.username);
+      }
       const time = document.createElement('span');
       time.textContent = byDistance ? `${entry.distance} m` : `${formatTime(entry.time)} sec`;
       time.style.fontWeight = 'bold';

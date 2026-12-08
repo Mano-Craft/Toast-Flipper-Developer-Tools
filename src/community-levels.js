@@ -474,7 +474,7 @@ export class CommunityLevels {
     const used = this.published ? [...this.published.levels.values()].filter((level) => !level.free).length : null;
     const slots = this.published?.slots || FREE_SLOTS;
 
-    const info = this._el('div', 'text-align:center; font-size:15px; color:#80532f; margin:-8px 0 14px;');
+    const info = this._el('div', 'text-align:center; font-size:15px; color:#80532f; margin:0 0 14px;');
     const identity = getIdentity();
     info.textContent = identity.credentials
       ? `Playing as ${identity.name} · Published ${used ?? '–'}/${slots}`
@@ -521,7 +521,7 @@ export class CommunityLevels {
   // many likes the next one needs.
   _slotRow() {
     const { slots, nextPrice, nextLikes, likes } = this.published;
-    const row = this._el('div', 'display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; font-size:15px; color:#80532f; margin:-6px 0 14px;');
+    const row = this._el('div', 'display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; font-size:15px; color:#80532f; margin:0 0 14px;');
     if (nextPrice) {
       const afford = this.game.crumbs >= nextPrice;
       row.appendChild(this._el('span', '', `Slot ${slots + 1}: ${nextPrice} crumbs`));
@@ -938,7 +938,7 @@ export class CommunityLevels {
       return;
     }
 
-    const name = this._el('div', 'font-size:28px; text-align:center; margin-top:-8px;', decoded.packed.n);
+    const name = this._el('div', 'font-size:28px; text-align:center;', decoded.packed.n);
     name.setAttribute('translate', 'no');
     body.appendChild(name);
     const meta = this._el('div', 'font-size:16px; text-align:center; color:#80532f; margin:4px 0 4px;',
@@ -1335,6 +1335,7 @@ export class CommunityLevels {
     // so a scrolling panel slid its content out past the frame.
     this.panelBody = this._el('div', 'flex:1 1 auto; min-height:0; overflow:auto;');
     this.panel.append(this.panelTitle, this.panelBody);
+    this.ui._fitPanelToWindow(this.panel);
   }
 
   _openPanel(title) {

@@ -19,7 +19,11 @@ export {
 // authored entry wins when both have one. Bosses and saw-wave rooms: story-order.js.
 export const LEVELS = [];
 
-for (let index = 0; index < STORY_LEVEL_COUNT; index++) {
+// The demo builds only its own levels: the packaged demo doesn't even contain
+// the layouts of the later ones (scripts/build-demo-src.mjs strips them).
+const BUILT_LEVEL_COUNT = DEMO_CONTENT_ONLY ? Math.min(STORY_LEVEL_COUNT, DEMO_LEVEL_COUNT) : STORY_LEVEL_COUNT;
+
+for (let index = 0; index < BUILT_LEVEL_COUNT; index++) {
   const layout = SAVED_LEVEL_LAYOUTS[index] || CHAPTER_LEVEL_LAYOUTS[index];
   const name = BOSS_LEVELS[index] || `Level ${index + 1}`;
   if (!layout && !BOSS_FIGHT_INDEXES.has(index)) {
@@ -62,17 +66,15 @@ function bossArena(name, targetTime) {
   };
   return arena;
 }
-LEVELS[19] = bossArena(BOSS_LEVELS[19], 60);
-LEVELS[39] = bossArena(BOSS_LEVELS[39], 75);
-LEVELS[59] = bossArena(BOSS_LEVELS[59], 90);
-LEVELS[79] = bossArena(BOSS_LEVELS[79], 100);
-LEVELS[99] = bossArena(BOSS_LEVELS[99], 120);
+for (const [index, targetTime] of [[19, 60], [39, 75], [59, 90], [79, 100], [99, 120]]) {
+  if (index < LEVELS.length) LEVELS[index] = bossArena(BOSS_LEVELS[index], targetTime);
+}
 
 // The finale (Levels 90–100) adds the recurring sky cutter, which sweeps over
 // the level and switches sides after every pass.
 for (let index = SKY_CUTTER_FROM; index < LEVELS.length; index++) LEVELS[index].skyCutterEnabled = true;
 // Except the Pumpernickel Panzer's arena: his bullets are enough.
-LEVELS[99].skyCutterEnabled = false;
+if (LEVELS[99]) LEVELS[99].skyCutterEnabled = false;
 
 // The developer's own best times (TheLonos, recorded before the release) are
 // the target times wherever there is one; scripts/sync-developer-times.mjs
@@ -81,9 +83,9 @@ for (const [index, time] of Object.entries(DEVELOPER_TIMES)) {
   if (LEVELS[index] && time > 0) LEVELS[index].targetTime = time;
 }
 
-// The demo build ends after the first DEMO_LEVEL_COUNT levels. Everything that
-// counts levels (level select, Next, unlocks) follows LEVELS.length.
-if (DEMO_CONTENT_ONLY) LEVELS.length = Math.min(LEVELS.length, DEMO_LEVEL_COUNT);
+// The demo build ends after the first DEMO_LEVEL_COUNT levels (BUILT_LEVEL_COUNT
+// above). Everything that counts levels (level select, Next, unlocks) follows
+// LEVELS.length.
 
 // ── Story levels replaced from the Level Builder (story-overrides.js) ──────
 // The levels as the code defines them. Replacements only swap entries of

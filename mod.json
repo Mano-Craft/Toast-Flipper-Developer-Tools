@@ -1,7 +1,7 @@
 {
   "name": "Developer Tools",
-  "version": "1.0.0",
-  "gameVersion": "1.0.2",
+  "version": "1.0.1",
+  "gameVersion": "1.0.3",
   "author": "Mano-Craft",
   "updateUrl": "https://mano-craft.github.io/Toast-Flipper-Developer-Tools/version.json",
   "offline": true,
