@@ -5,7 +5,10 @@ import { DEMO_CONTENT_ONLY, openStorePage } from '../edition.js';
 import { LEGAL_LINKS } from '../legal-links.js';
 import { IS_DEV } from '../dev-flags.js';
 import { canUseOnline, getIdentity } from '../identity.js';
-import { IS_IOS } from '../platform.js';
+import { IS_ANDROID, IS_IOS, PLATFORM } from '../platform.js';
+import { PREMIUM_GATED, addEndlessRun, buyPremium, canStartEndlessRun, isPremium, onPremiumChange, premiumPrice, restorePremium } from '../premium.js';
+import { rewardedAdsAvailable, showPrivacyOptions, showRewardedAd } from '../ads.js';
+import { arrowGlyph } from './arrow-glyph.js';
 import { AccountPage, confirmReportName, showCloudConflict } from './account-ui.js';
 import {
   CURSORS, DIAMOND_GOLDS, getActiveCursor, getPodium, isCursorUnlocked, refreshPodium, selectCursor, unlockCursorCheat,
@@ -33,6 +36,11 @@ const MOD_MENU_BUTTONS = true;
 
 const MENU_HITMAP_WIDTH = 320;
 const MENU_HITMAP_HEIGHT = 180;
+// Touch on the main menu, in screen px (CSS px times the page's zoom): how
+// far beside a slice a finger still hits it, and how far it may roll and
+// still press the slice it went down on.
+const MENU_TOUCH_REACH_SCREEN_PX = 14;
+const MENU_TOUCH_SLOP_SCREEN_PX = 24;
 const MENU_ART_SCALE = 4;
 
 export class GameUI {
@@ -211,7 +219,13 @@ export class GameUI {
       { label: 'Story Mode', action: () => this.onStoryMode() },
       DEMO_CONTENT_ONLY
         ? { label: 'Wishlist', action: () => openStorePage() }
-        : { label: 'Endless Mode', action: () => this._runScreenTransition(() => this.onEndlessMode()) },
+        : {
+          label: 'Endless Mode',
+          // Free mobile app: one run a day, then the Premium offer (premium.js).
+          action: () => (canStartEndlessRun()
+            ? this._runScreenTransition(() => this.onEndlessMode())
+            : this.showPremium('endless')),
+        },
       // Demo: the slot is drawn locked; clicking it explains the full game.
       { label: 'Multiplayer', action: () => this.onMultiplayer(), locked: DEMO_CONTENT_ONLY },
       { label: 'Shop', action: () => this.onShop() },
@@ -252,9 +266,10 @@ export class GameUI {
       `;
       if (button.locked) {
         label.style.color = '#b9aa9c';
-        const lock = document.createElement('span');
-        lock.textContent = '🔒';
-        lock.style.cssText = 'margin-left:0.35em; font-size:0.7em; filter:grayscale(1);';
+        const lock = document.createElement('img');
+        lock.src = 'assets/ui/lock.png';
+        lock.alt = '';
+        lock.style.cssText = 'margin-left:0.3em; height:1em;';
         label.appendChild(lock);
       }
       this.mainMenuStage.appendChild(label);
@@ -295,20 +310,32 @@ export class GameUI {
       this._setMainMenuHover(index);
     });
     this.mainMenuStage.addEventListener('pointerleave', () => this._setMainMenuHover(-1));
+    // Touch: a finger is wider than the slices' edges, so a touch just beside
+    // a slice takes the nearest one, and a tap that rolls a little across an
+    // edge still counts for the slice it went down on.
     this.mainMenuStage.addEventListener('pointerdown', (event) => {
-      const index = this._getMainMenuButtonAt(event);
+      const touch = event.pointerType === 'touch';
+      const index = this._getMainMenuButtonAt(event, touch);
       if (index < 0) return;
       this.mainMenuPressed = index;
+      this.mainMenuPressPoint = { x: event.clientX, y: event.clientY };
       this._setMainMenuHover(index);
       this.mainMenuStage.setPointerCapture?.(event.pointerId);
       event.preventDefault();
     });
     this.mainMenuStage.addEventListener('pointerup', (event) => {
-      const index = this._getMainMenuButtonAt(event);
+      const touch = event.pointerType === 'touch';
+      const index = this._getMainMenuButtonAt(event, touch);
       const pressed = this.mainMenuPressed;
+      const start = this.mainMenuPressPoint;
       this.mainMenuPressed = -1;
-      this._setMainMenuHover(index);
-      if (pressed >= 0 && pressed === index) this.mainMenuButtons[pressed].action();
+      this.mainMenuPressPoint = null;
+      const scale = window.visualViewport?.scale || 1;
+      const steady = touch && start
+        && Math.hypot(event.clientX - start.x, event.clientY - start.y) * scale <= MENU_TOUCH_SLOP_SCREEN_PX;
+      // A finger leaves no hover behind.
+      this._setMainMenuHover(touch ? -1 : index);
+      if (pressed >= 0 && (pressed === index || steady)) this.mainMenuButtons[pressed].action();
       event.preventDefault();
     });
     this.mainMenuStage.addEventListener('pointercancel', () => {
@@ -724,7 +751,7 @@ export class GameUI {
     superHard.style.borderColor = superHardUnlocked ? '#ff9a6a' : '#9a8a7a';
     superHard.style.cursor = superHardUnlocked ? 'pointer' : 'not-allowed';
     nameEl.textContent = 'Super Hard';
-    infoEl.textContent = superHardUnlocked ? 'No aim preview' : '🔒 Beat the story on Hard to unlock';
+    infoEl.textContent = superHardUnlocked ? 'No aim preview' : 'Beat the story on Hard to unlock';
     superHard.onclick = superHardUnlocked ? () => { this.hideDifficultyPicker(); onPick('superHard'); } : null;
     this.difficultyOverlay.style.display = 'flex';
   }
@@ -777,6 +804,115 @@ export class GameUI {
     row.append(buy, back);
     panel.appendChild(row);
     this.buyFullGameOverlay = overlay;
+    this.uiWrap.appendChild(overlay);
+  }
+
+  // Mobile Premium (premium.js): what the locked feature needs, the App Store
+  // purchase, Restore (an App Store rule) and, for Steam owners, linking their
+  // Steam account, which unlocks it for free. reason: 'endless' (today's free
+  // run is used up), 'levels' (builder / community levels), 'race' (neither
+  // racer has Premium) or '' (just the offer). onUnlocked runs once it is on.
+  showPremium(reason = '', { onUnlocked = null } = {}) {
+    this.premiumOverlay?.remove();
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+      pointer-events:auto; z-index:125; background:rgba(0,0,0,0.68);
+    `;
+    const panel = document.createElement('div');
+    panel.style.cssText = `
+      position:relative; box-sizing:border-box; width:min(540px, calc(100vw - 28px));
+      max-height:calc(100% - 20px); overflow-y:auto;
+      padding:44px 40px 34px; color:#332014; text-align:center;
+      filter:drop-shadow(0 14px 28px rgba(0,0,0,0.5));
+    `;
+    overlay.appendChild(panel);
+    this._addNineSliceFrame(panel, 42);
+
+    const line = (text, css) => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.cssText = css;
+      panel.appendChild(el);
+      return el;
+    };
+    const body = 'font-size:17px; line-height:1.35; color:#6f4527; margin-bottom:12px;';
+    line('Premium', 'font-size:31px; font-weight:900; color:#332014; text-shadow:2px 2px 0 #fff; margin-bottom:18px;');
+    const reasons = {
+      endless: 'Your free Endless run for today is used up. Come back tomorrow, or get Premium for unlimited runs.',
+      levels: 'The Level Builder and Community Levels are part of Premium.',
+      race: 'To race, at least one of you needs Premium.',
+    };
+    if (reasons[reason]) line(reasons[reason], `${body} color:#8e2f1c;`);
+    line('Premium removes all ads and unlocks the Level Builder, Community Levels and unlimited Endless runs.', body);
+    line('Already own Toast Flipper on Steam? Link your Steam account in Settings → Account to get Premium for free.', `${body} font-size:15px;`);
+    const status = line('', `${body} min-height:1.35em; margin-bottom:4px;`);
+
+    const close = () => {
+      overlay.remove();
+      if (this.premiumOverlay === overlay) this.premiumOverlay = null;
+    };
+    let unlocked = false;
+    const finish = (result) => {
+      buttons.forEach((button) => { button.disabled = false; });
+      if (result.ok && isPremium()) {
+        unlocked = true;
+        status.textContent = 'Premium unlocked! Thanks for supporting the game.';
+        status.style.color = '#2f6b1c';
+        [buy, restore, link, extraRun].forEach((button) => { button.style.display = 'none'; });
+        back.textContent = 'Continue';
+        // A note from the worker (e.g. the purchase belongs to another account).
+        if (result.message) line(result.message, `${body} font-size:15px;`);
+        return;
+      }
+      status.textContent = result.message || '';
+    };
+    const run = (task) => {
+      buttons.forEach((button) => { button.disabled = true; });
+      status.textContent = '…';
+      task().then(finish, () => finish({ ok: false, message: 'The purchase did not go through.' }));
+    };
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:10px;';
+    const buy = this._actionButton('Buy Premium');
+    const price = premiumPrice();
+    if (price) {
+      const tag = document.createElement('span');
+      tag.textContent = ` · ${price}`;
+      buy.appendChild(tag);
+    }
+    buy.onclick = () => run(buyPremium);
+    const restore = this._actionButton('Restore purchases');
+    restore.onclick = () => run(restorePremium);
+    const link = this._actionButton('Link Steam account');
+    link.onclick = () => { close(); this.openAccountSettings(); };
+    // Endless without Premium: one more run for a rewarded ad (ads.js).
+    const extraRun = this._actionButton('Watch an ad for one more run');
+    extraRun.style.display = reason === 'endless' && rewardedAdsAvailable() ? '' : 'none';
+    extraRun.onclick = () => {
+      buttons.forEach((button) => { button.disabled = true; });
+      status.textContent = '…';
+      showRewardedAd().then(({ earned, message }) => {
+        buttons.forEach((button) => { button.disabled = false; });
+        if (!earned) {
+          status.textContent = message;
+          return;
+        }
+        addEndlessRun();
+        close();
+        this._runScreenTransition(() => this.onEndlessMode());
+      });
+    };
+    const back = this._actionButton('Back');
+    back.onclick = () => {
+      close();
+      if (unlocked) onUnlocked?.();
+    };
+    const buttons = [extraRun, buy, restore, link, back];
+    row.append(...buttons);
+    panel.appendChild(row);
+    this.premiumOverlay = overlay;
     this.uiWrap.appendChild(overlay);
   }
 
@@ -959,16 +1095,39 @@ export class GameUI {
     this.mainMenuLabels.forEach((label) => { label.style.fontSize = `${Math.max(15, 42 * scale)}px`; });
   }
 
-  _getMainMenuButtonAt(event) {
+  // The slice under the pointer; fuzzy (touch) also takes the nearest slice
+  // within MENU_TOUCH_REACH_SCREEN_PX when the point is just outside every one.
+  _getMainMenuButtonAt(event, fuzzy = false) {
     const rect = this.mainMenuStage.getBoundingClientRect();
     if (!rect.width || !rect.height) return -1;
-    const x = Math.floor(((event.clientX - rect.left) / rect.width) * MENU_HITMAP_WIDTH);
-    const y = Math.floor(((event.clientY - rect.top) / rect.height) * MENU_HITMAP_HEIGHT);
-    if (x < 0 || y < 0 || x >= MENU_HITMAP_WIDTH || y >= MENU_HITMAP_HEIGHT) return -1;
-    for (let index = 0; index < this.mainMenuHitMaps.length; index++) {
-      const hitMap = this.mainMenuHitMaps[index];
-      if (!hitMap) continue;
-      if (hitMap.pixels[(y * MENU_HITMAP_WIDTH + x) * 4 + 3] > 10) return index;
+    const fx = ((event.clientX - rect.left) / rect.width) * MENU_HITMAP_WIDTH;
+    const fy = ((event.clientY - rect.top) / rect.height) * MENU_HITMAP_HEIGHT;
+    const sliceAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= MENU_HITMAP_WIDTH || y >= MENU_HITMAP_HEIGHT) return -1;
+      for (let index = 0; index < this.mainMenuHitMaps.length; index++) {
+        const hitMap = this.mainMenuHitMaps[index];
+        if (hitMap && hitMap.pixels[(y * MENU_HITMAP_WIDTH + x) * 4 + 3] > 10) return index;
+      }
+      return -1;
+    };
+    const exact = sliceAt(Math.floor(fx), Math.floor(fy));
+    if (exact >= 0 || !fuzzy) return exact;
+    // Search rings outward, in hit-map pixels (the stage is stretched, so x and
+    // y scale differently).
+    const scale = window.visualViewport?.scale || 1;
+    const reachX = (MENU_TOUCH_REACH_SCREEN_PX / scale) * (MENU_HITMAP_WIDTH / rect.width);
+    const reachY = (MENU_TOUCH_REACH_SCREEN_PX / scale) * (MENU_HITMAP_HEIGHT / rect.height);
+    const rings = Math.max(1, Math.ceil(Math.max(reachX, reachY)));
+    for (let ring = 1; ring <= rings; ring++) {
+      const share = ring / rings;
+      for (let step = 0; step < 16; step++) {
+        const angle = (step / 16) * Math.PI * 2;
+        const index = sliceAt(
+          Math.floor(fx + Math.cos(angle) * reachX * share),
+          Math.floor(fy + Math.sin(angle) * reachY * share),
+        );
+        if (index >= 0) return index;
+      }
     }
     return -1;
   }
@@ -1028,9 +1187,39 @@ export class GameUI {
     this.levelLabel = document.createElement('div');
     this.levelLabel.style.cssText = `
       color:#ffe9c2; font-size:22px; letter-spacing:0.5px;
-      text-shadow:2px 2px 0 rgba(0,0,0,0.8);
+      text-shadow:2px 2px 0 rgba(0,0,0,0.8); max-width:calc(50vw - 110px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     `;
     hud.appendChild(this.levelLabel);
+
+    // Under the level name: deaths, back to the builder, ghost.
+    this.hudTools = document.createElement('div');
+    this.hudTools.style.cssText = `
+      position:absolute; left:0; top:34px; display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+      color:#ffe9c2; font-size:17px; text-shadow:2px 2px 0 rgba(0,0,0,0.8); white-space:nowrap;
+    `;
+    this.deathLabel = document.createElement('div');
+    this.deathLabel.title = 'Deaths in this level';
+    const hudButton = () => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.style.cssText = `
+        display:none; pointer-events:auto; cursor:pointer; min-height:34px; padding:4px 12px; border:2px solid rgba(255,207,122,0.7);
+        border-radius:10px; background:rgba(54,29,16,0.82); color:#ffe9c2; font:16px 'Lonos',system-ui,sans-serif; text-align:left;
+      `;
+      return button;
+    };
+    this.editorBtn = hudButton();
+    this.editorBtn.textContent = 'Editor';
+    this.editorBtn.title = 'Back to the editor (E)';
+    this.skipBtn = hudButton();
+    this.ghostBtn = hudButton();
+    this.ghostBtn.title = 'Switch the ghost';
+    this.ghostBtnLabel = document.createElement('span');
+    this.ghostBtnDetail = document.createElement('div');
+    this.ghostBtnDetail.style.cssText = 'font-size:12px; opacity:0.85; max-width:230px; overflow:hidden; text-overflow:ellipsis;';
+    this.ghostBtn.append(this.ghostBtnLabel, this.ghostBtnDetail);
+    this.hudTools.append(this.deathLabel, this.editorBtn, this.skipBtn, this.ghostBtn);
+    hud.appendChild(this.hudTools);
 
     this.timerStack = document.createElement('div');
     this.timerStack.style.cssText = `
@@ -1197,7 +1386,7 @@ export class GameUI {
     buttons.appendChild(this.winMenuBtn);
     // Community levels only (setWinLike); sits beside Leaderboard, where the
     // hidden Level Select button would be.
-    this.winLikeBtn = this._button('♡ Like', true);
+    this.winLikeBtn = this._button('Like', true);
     this.winLikeBtn.style.display = 'none';
     this.winLikeBtn.onclick = () => this._toggleWinLike();
     buttons.appendChild(this.winLikeBtn);
@@ -1329,7 +1518,7 @@ export class GameUI {
     this.leaderboardLikeRow.style.cssText = 'display:none; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin:-4px 0 14px; flex-shrink:0;';
     this.leaderboardLikeText = document.createElement('span');
     this.leaderboardLikeText.style.cssText = 'font-size:18px; color:#4b2d1a;';
-    this.leaderboardLikeBtn = this._actionButton('♡ Like');
+    this.leaderboardLikeBtn = this._actionButton('Like');
     this.leaderboardLikeBtn.style.cssText += ' min-width:140px;';
     this.leaderboardLikeBtn.onclick = () => this._toggleWinLike();
     this.leaderboardLikeRow.append(this.leaderboardLikeText, this.leaderboardLikeBtn);
@@ -1815,7 +2004,7 @@ export class GameUI {
     title.textContent = 'Your Collection';
     title.style.cssText = 'font-size:clamp(26px,4vw,38px); font-weight:bold; color:#4b2d1a; text-shadow:1px 1px 0 #fff;';
     header.appendChild(title);
-    this.collectionBackBtn = this._actionButton('← Back to Shop');
+    this.collectionBackBtn = this._actionButton('Back to Shop');
     this.collectionBackBtn.style.cssText += ' flex:0 0 auto;';
     this.collectionBackBtn.onclick = () => this.onCollectionBack?.();
     header.appendChild(this.collectionBackBtn);
@@ -2159,7 +2348,8 @@ export class GameUI {
     summary.style.cssText = 'grid-column:1 / -1; text-align:center; font-size:15px; font-weight:bold; color:#8e5b34; line-height:1.35;';
     summary.textContent = canUseOnline()
       ? `Podium places held: ${podium.gold} gold · ${podium.silver} silver · ${podium.bronze} bronze · ${podium.community} community`
-      : IS_IOS ? 'Sign in to Game Center to earn podium cursors.' : 'Start the game through Steam to earn podium cursors.';
+      : IS_IOS ? 'Sign in to Game Center to earn podium cursors.'
+        : IS_ANDROID ? 'Sign in to Google Play Games to earn podium cursors.' : 'Start the game through Steam to earn podium cursors.';
     const rule = document.createElement('div');
     rule.style.cssText = 'font-weight:normal; font-size:13px;';
     rule.textContent = 'Hold a top-3 time on any story level. Lose the place and the cursor goes with it.';
@@ -2323,7 +2513,10 @@ export class GameUI {
 
     // Section tabs. Each section is a page; only the chosen one is shown.
     const tabRow = document.createElement('div');
-    tabRow.style.cssText = 'display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-bottom:20px;';
+    // The phone apps play by touch only: no key bindings, so no Gameplay tab
+    // (its page is still built, just never shown).
+    const phoneApp = PLATFORM === 'ios' || PLATFORM === 'android';
+    tabRow.style.cssText = `display:grid; grid-template-columns:repeat(${phoneApp ? 4 : 5}, 1fr); gap:6px; margin-bottom:20px;`;
     this.settingsPanel.appendChild(tabRow);
     const pageHost = document.createElement('div');
     pageHost.style.cssText = 'flex:1; margin-bottom:18px;';
@@ -2334,7 +2527,7 @@ export class GameUI {
       const tab = this._actionButton(label);
       tab.style.cssText += ' min-height:38px; padding:6px 2px; font-size:13px;';
       tab.onclick = () => this.showSettingsTab(id);
-      tabRow.appendChild(tab);
+      if (!(phoneApp && id === 'gameplay')) tabRow.appendChild(tab);
       const page = document.createElement('div');
       page.style.cssText = 'display:none; flex-direction:column; gap:14px;';
       pageHost.appendChild(page);
@@ -2354,9 +2547,25 @@ export class GameUI {
     // Relabelled per mode by setWinMode: a builder playtest or a community
     // level goes Back (to the builder / level page) instead.
     this.settingsLevelSelectBtn = menu;
-    const language = fullRow(this._actionButton('🌐 Language'));
+    const language = fullRow(this._actionButton('Language'));
     language.onclick = () => showLanguagePicker();
     general.appendChild(language);
+    // Free mobile app (premium.js / ads.js): the Premium offer, and the ad
+    // consent form again (the GDPR asks for a way to change the answer).
+    if (PREMIUM_GATED) {
+      const premium = fullRow(this._actionButton('Premium'));
+      const showState = () => {
+        premium.textContent = isPremium() ? 'Premium ✓' : 'Premium';
+        premium.disabled = isPremium();
+      };
+      premium.onclick = () => this.showPremium('');
+      showState();
+      onPremiumChange(showState);
+      general.appendChild(premium);
+      const privacy = fullRow(this._actionButton('Ad privacy choices'));
+      privacy.onclick = () => showPrivacyOptions();
+      general.appendChild(privacy);
+    }
     // The developer level editor never ships: only `npm run dev` / localhost.
     if (IS_DEV) {
       const levelEditor = fullRow(this._actionButton('Level Editor (Dev)'));
@@ -2366,7 +2575,7 @@ export class GameUI {
     }
 
     // Graphics
-    this.fullscreenBtn = fullRow(this._actionButton('⛶ Fullscreen'));
+    this.fullscreenBtn = fullRow(this._actionButton('Fullscreen'));
     this.fullscreenBtn.onclick = () => this.onFullscreenToggle?.();
     graphics.appendChild(this.fullscreenBtn);
     const cycle = (list, index, step) => list[(index + step + list.length) % list.length];
@@ -2398,7 +2607,7 @@ export class GameUI {
       (value) => this.onMusicVolumeChange(value));
     [this.sfxSlider, this.sfxVolumeLabel] = this._settingsSlider(audio, 'Sound effects', sfxVolume,
       (value) => this.onSfxVolumeChange?.(value));
-    this.settingsMuteBtn = fullRow(this._actionButton('🔊 Sound on'));
+    this.settingsMuteBtn = fullRow(this._actionButton('Sound on'));
     this.settingsMuteBtn.onclick = () => this.onMute();
     audio.appendChild(this.settingsMuteBtn);
 
@@ -2412,6 +2621,11 @@ export class GameUI {
     this._settingsHint(gameplay, 'Starts the level over from the beginning, for when the toast is stuck.');
     this.bindingButtons.menuBinding = this._settingsBinding(gameplay, 'Open menu', 'menuBinding');
     this.bindingButtons.fullscreenBinding = this._settingsBinding(gameplay, 'Toggle fullscreen', 'fullscreenBinding');
+    this.bindingButtons.ghostBinding = this._settingsBinding(gameplay, 'Switch ghost', 'ghostBinding');
+    this._settingsHint(gameplay, 'In levels you have beaten: no ghost, your best run, the next rank or the #1 run.');
+    this.deathToggle = this._settingsCheckbox(gameplay, 'Death counter', (checked) => {
+      this.onSettingsChange?.({ deathCounter: checked });
+    });
     this.recenterToggle = this._settingsCheckbox(gameplay, 'Recenter mouse after flip', (checked) => {
       this.onSettingsChange?.({ recenterMouse: checked });
     });
@@ -2503,6 +2717,7 @@ export class GameUI {
       if (this.listeningBinding?.key !== key) button.textContent = bindingLabel(settings[key]);
     }
     this.recenterToggle.checked = settings.recenterMouse;
+    this.deathToggle.checked = settings.deathCounter;
   }
 
   // A key binding row: click it, then the next key or mouse button press
@@ -2599,16 +2814,17 @@ export class GameUI {
     row.appendChild(this._settingsRowLabel(labelText));
     const control = document.createElement('div');
     control.style.cssText = 'display:flex; align-items:center; gap:4px;';
-    const arrow = (text, step) => {
-      const button = this._actionButton(text);
-      button.style.cssText += ' min-height:36px; width:36px; padding:0; font-size:14px;';
+    const arrow = (direction, step) => {
+      const button = this._actionButton('');
+      button.appendChild(arrowGlyph(direction));
+      button.style.cssText += ' min-height:36px; width:36px; padding:0; font-size:16px;';
       button.onclick = () => onStep(step);
       return button;
     };
     const value = this._actionButton('');
     value.style.cssText += ' min-height:36px; min-width:130px; padding:4px 8px; font-size:15px; background:#5c3a21; border-color:#8e5b34;';
     value.onclick = () => onStep(1);
-    control.append(arrow('◀', -1), value, arrow('▶', 1));
+    control.append(arrow('left', -1), value, arrow('right', 1));
     row.appendChild(control);
     page.appendChild(row);
     return value;
@@ -3042,7 +3258,12 @@ export class GameUI {
           button.style.position = 'relative';
           const board = document.createElement('button');
           board.type = 'button';
-          board.textContent = '🏆';
+          const page = document.createElement('img');
+          page.src = 'assets/ui/smallpage.png';
+          page.alt = '';
+          page.draggable = false;
+          page.style.cssText = 'width:72%; height:72%; object-fit:contain; pointer-events:none;';
+          board.appendChild(page);
           board.title = `Level ${i + 1} leaderboard`;
           board.setAttribute('aria-label', board.title);
           board.style.cssText = 'position:absolute; top:2%; right:2%; width:34%; height:34%; min-width:22px; min-height:22px; padding:0; border:2px solid #8e5b34; border-radius:50%; background:#fff3dc; color:#4b2d1a; cursor:pointer; font-size:max(13px, min(2.4vw, 22px)); line-height:1; display:flex; align-items:center; justify-content:center;';
@@ -3074,6 +3295,61 @@ export class GameUI {
     if (this.hudSwapped) this.levelLabel.textContent = `Endless · ${text}`;
     else this.timerLabel.textContent = text;
   }
+  // null hides the counter.
+  setDeaths(count) {
+    this.deathLabel.style.display = count === null ? 'none' : '';
+    this.deathLabel.textContent = `Deaths: ${count ?? 0}`;
+  }
+
+  // Challenge runs: no Retry after a clear, and Back becomes the next level.
+  setWinButtons(context) {
+    this.winRetryBtn.style.display = context?.noRetry ? 'none' : '';
+    if (context?.nextLabel) this.winContinueBtn.textContent = context.nextLabel;
+  }
+
+  // onClick, or null outside a builder test.
+  setEditorButton(onClick) {
+    this.editorBtn.style.display = onClick ? '' : 'none';
+    this.editorBtn.onclick = () => { this.editorBtn.blur(); onClick?.(); };
+    if (onClick) this.winContinueBtn.textContent = 'Editor';
+  }
+
+  // { label, enabled, onClick }, or null to hide it (challenge-run.js). It
+  // costs lives, so it takes a second press.
+  setSkipButton(skip) {
+    const button = this.skipBtn;
+    clearTimeout(this.skipTimer);
+    button.style.display = skip ? '' : 'none';
+    if (!skip) return;
+    button.textContent = skip.label;
+    button.disabled = !skip.enabled;
+    button.style.opacity = skip.enabled ? '' : '0.5';
+    let asked = false;
+    button.onclick = () => {
+      button.blur();
+      if (asked) {
+        skip.onClick();
+        return;
+      }
+      asked = true;
+      button.textContent = 'Really skip?';
+      this.skipTimer = setTimeout(() => {
+        asked = false;
+        button.textContent = skip.label;
+      }, 2500);
+    };
+  }
+
+  // { label, detail, onClick }, or null to hide it (ghost-switch.js).
+  setGhostButton(ghost) {
+    this.ghostBtn.style.display = ghost ? '' : 'none';
+    if (!ghost) return;
+    this.ghostBtnLabel.textContent = ghost.label;
+    this.ghostBtnDetail.textContent = ghost.detail || '';
+    this.ghostBtnDetail.style.display = ghost.detail ? '' : 'none';
+    this.ghostBtn.onclick = () => { this.ghostBtn.blur(); ghost.onClick(); };
+  }
+
   setChallenge(text = '', timerText = '') {
     const visible = Boolean(text);
     this.challengeLabel.textContent = text;
@@ -3254,7 +3530,7 @@ export class GameUI {
     this.winLikeBtn.style.display = like ? '' : 'none';
     this.leaderboardLikeRow.style.display = like ? 'flex' : 'none';
     if (!like) return;
-    const label = like.liked ? '♥ Liked' : '♡ Like';
+    const label = like.liked ? 'Liked' : 'Like';
     for (const button of [this.winLikeBtn, this.leaderboardLikeBtn]) {
       button.disabled = busy;
       button.textContent = busy ? '…' : label;
@@ -3278,8 +3554,8 @@ export class GameUI {
     if (this.winLike === like) this._renderWinLike(false, error);
   }
 
-  // onGhost(entry, 'watch' | 'race'): entries with a ghost get ▶ (watch the
-  // run) and 👻 (race it) buttons.
+  // onGhost(entry, 'watch' | 'race'): entries with a ghost get Watch (the
+  // run) and Race (it) buttons.
   // playerDistance: set for the endless board, whose entries carry a
   // `distance` in metres (furthest first) instead of a time.
   showLeaderboard({ levelName, entries, playerTime, playerDistance = null, sourceLabel = '', onGhost = null, backLabel = 'Back to result' }) {
@@ -3312,7 +3588,7 @@ export class GameUI {
         ? playerDistance > 0 && entry.distance === playerDistance
         : timeToMs(entry.time) === timeToMs(playerTime);
       row.style.cssText = `
-        display:grid; grid-template-columns:42px 32px 1fr auto 72px; gap:8px; align-items:center;
+        display:grid; grid-template-columns:42px 32px 1fr auto 136px; gap:8px; align-items:center;
         padding:8px 9px; border-bottom:1px solid rgba(142,91,52,0.16);
         font-size:16px; color:#4b2d1a; background:${isCurrent ? 'rgba(255,207,122,0.42)' : 'transparent'};
       `;
@@ -3343,7 +3619,7 @@ export class GameUI {
           button.textContent = icon;
           button.title = title;
           button.setAttribute('aria-label', title);
-          button.style.cssText = 'width:34px; height:30px; padding:0; border:2px solid #8e5b34; border-radius:8px; background:#fff3dc; color:#4b2d1a; cursor:pointer; font-size:16px; line-height:1;';
+          button.style.cssText = "width:66px; height:30px; padding:0 3px; border:2px solid #8e5b34; border-radius:8px; background:#fff3dc; color:#4b2d1a; cursor:pointer; font:14px 'Lonos',system-ui,sans-serif; line-height:1;";
           button.onclick = () => {
             for (const other of ghost.children) other.disabled = true;
             button.textContent = '…';
@@ -3352,8 +3628,8 @@ export class GameUI {
           return button;
         };
         ghost.append(
-          ghostButton('▶', `Watch ${entry.username}'s run`, 'watch'),
-          ghostButton('👻', `Race ${entry.username}'s ghost`, 'race'),
+          ghostButton('Watch', `Watch ${entry.username}'s run`, 'watch'),
+          ghostButton('Race', `Race ${entry.username}'s ghost`, 'race'),
         );
       }
       row.append(rank, this.playerAvatar(entry.avatar), name, time, ghost);
@@ -3394,18 +3670,18 @@ export class GameUI {
 
   setMusicVolume(volume) { this.musicSlider.value = volume.toString(); this.musicVolumeLabel.textContent = `${Math.round(volume * 100)}%`; }
   setSfxVolume(volume) { this.sfxSlider.value = volume.toString(); this.sfxVolumeLabel.textContent = `${Math.round(volume * 100)}%`; }
-  setMuted(muted) { this.settingsMuteBtn.textContent = muted ? '🔇 Sound off' : '🔊 Sound on'; }
+  setMuted(muted) { this.settingsMuteBtn.textContent = muted ? 'Sound off' : 'Sound on'; }
   setFullscreen(active) {
     if (!this.fullscreenBtn) return;
-    this.fullscreenBtn.textContent = active ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+    this.fullscreenBtn.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
   }
 
-  showWin({ finalTime, bestTime, targetTime, rewardText = '' }) {
+  showWin({ finalTime, bestTime, targetTime, rewardText = '', deaths = null }) {
     this._hideScreensExcept('win');
     this._setHudVisible(true);
     this.hideTutorialNotes();
     const fillPercent = Math.max(0, Math.min(100, (targetTime / Math.max(finalTime, 0.001)) * 100));
-    this.winTimeLabel.innerHTML = `${formatTime(finalTime)} Sec<br><span style="font-size:clamp(14px, 3vh, 20px); color:#c8843c;">Best: ${formatTime(bestTime)} Sec</span>`;
+    this.winTimeLabel.innerHTML = `${formatTime(finalTime)} Sec<br><span style="font-size:clamp(14px, 3vh, 20px); color:#c8843c;">Best: ${formatTime(bestTime)} Sec${deaths === null ? '' : ` · Deaths: ${deaths}`}</span>`;
     this.winToastBarFill.style.clipPath = `inset(0 ${100 - fillPercent}% 0 0)`;
     this.winQualityText = `${fillPercent.toFixed(2)}% toast quality · Target: ${formatTime(targetTime)}s`;
     this.setWinRewardText(rewardText);

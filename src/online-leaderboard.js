@@ -1,15 +1,18 @@
 import { ONLINE_SERVER_URL } from './online-leaderboard-config.js';
 import { getIdentity } from './identity.js';
-import { IS_IOS } from './platform.js';
+import { IS_ANDROID, IS_IOS } from './platform.js';
 import { decodeGhost, encodeGhost } from './ghost-code.js';
 import { isStoryOverridden } from './story-overrides.js';
 
-// iOS signs in with Game Center (platform-login.js), the desktop game with Steam.
+// iOS signs in with Game Center (platform-login.js), Android with Google Play
+// Games, the desktop game with Steam.
 export const LOGIN_REQUIRED_MESSAGE = IS_IOS
   ? 'Sign in to Game Center to post times, publish and like levels.'
+  : IS_ANDROID ? 'Sign in to Google Play Games to post times, publish and like levels.'
   : 'Start the game through Steam to post times, publish and like levels.';
 export const COMMUNITY_LOGIN_MESSAGE = IS_IOS
   ? 'Sign in to Game Center to play community levels.'
+  : IS_ANDROID ? 'Sign in to Google Play Games to play community levels.'
   : 'Start the game through Steam to play community levels.';
 
 const REQUEST_TIMEOUT_MS = 8000;

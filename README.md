@@ -1,6 +1,6 @@
 # Developer Tools
 
-**Version 1.0.1** · für / for Toast Flipper **1.0.3** · von / by Mano-Craft · empfohlen / recommended: **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
+**Version 1.0.2** · für / for Toast Flipper **1.0.3.1** · von / by Mano-Craft · empfohlen / recommended: **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
 
 **[Deutsch](#deutsch) · [English](#english)**
 
@@ -20,7 +20,7 @@ Die Mod läuft auch ohne **[Mano-Loader](https://github.com/Mano-Craft/Mano-Load
 
 **Ohne Mano-Loader geht Folgendes nicht:**
 - Die Knöpfe **Mods** und **Texture Packs** im Hauptmenü.
-- Level in eine Mod speichern (Dev Level Builder und „Story-Level ersetzen“). Im Dev Level Builder gilt das Level dann nur, bis du das Spiel schließt.
+- Level in eine Mod speichern (Dev Level Builder und „Story-Level ersetzen“).
 - Das Spiel ist nicht offline und benutzt deinen normalen Spielstand. Cheats wirken also auf deinen echten Spielstand und laufen mit Steam (Cloud, Erfolge, Bestenlisten).
 
 ### Installieren mit Mano-Loader
@@ -53,17 +53,24 @@ Ein Spiel-Update überschreibt die Mod-Dateien. Passt die Mod nicht zur neuen Sp
 - Knöpfe **Mods** und **Texture Packs** unten rechts im Hauptmenü.
 
 **Dev Level Builder**
-- Unter **Multiplayer** ersetzt der Knopf **Dev Level Builder** die Community Levels. Er öffnet den Level-Editor, mit dem die Entwickler die Story-Level bauen.
-- **Speichern** im Editor: Das Level gilt sofort. Danach fragt ein Fenster, **in welche Mod** das Level gespeichert werden soll: eine vorhandene Mod oder **+ Neue Mod…** mit eigenem Namen. Die zuletzt gewählte Mod ist vorausgewählt.
+- Unter **Multiplayer** steht der Knopf **Dev Level Builder** neben **Level Builder**, **Community Levels** darunter. **Dev Level Builder** öffnet den Level-Editor, mit dem die Entwickler die Story-Level bauen.
+- **Playtest** im Editor: Du spielst das Level, das Story-Level im Spiel bleibt unverändert.
+- **Speichern** im Editor: Ein Fenster fragt, **in welche Mod** das Level gespeichert werden soll: eine vorhandene Mod oder **+ Neue Mod…** mit eigenem Namen. Die zuletzt gewählte Mod ist vorausgewählt.
 - Die gewählte Mod wird eingeschaltet. Schaltest du sie im Mods-Menü aus, sind die Original-Level wieder da.
 - Eine Mod kann beliebig viele Level enthalten. Hat schon eine andere Mod dasselbe Level ersetzt, wird diese ausgeschaltet und bleibt in der Liste.
-- **Jetzt nicht** oder **Esc** speichert in keine Mod.
+- **Jetzt nicht** oder **Esc** speichert in keine Mod. Das Level bleibt dann nur im Editor, das Original-Level im Spiel wird nicht verändert.
 - Boss-Arenen und Sägewellen-Räume lassen sich nicht in eine Mod speichern.
 - Ersetzte Story-Level schicken keine Zeiten an die globalen Bestenlisten.
 
 **Level Builder (Community-Level-Editor)**
 - **Als JSON exportieren** speichert das Level als `.json`-Datei. Das Format ist dasselbe wie bei einem Story-Level in einer Mod (`src\story-levels\level-NNN.json`). Ist das Level geschafft, wird die beste Testzeit zur Zielzeit.
 - **Story-Level ersetzen:** Levelnummer eingeben, dann **Ersetzen**. Danach wählst du wie beim Dev Level Builder eine vorhandene Mod oder **+ Neue Mod…** (Vorschlag: „Level N - Name“).
+- **Bosse freischalten:** Wählst du eine Boss-Arena mit einem Boss, den du noch nicht geschafft hast, ist das **Schloss** daneben anklickbar. Ein Klick schaltet den Boss frei, aber nur im Editor. Dein Spielfortschritt bleibt, wie er ist.
+
+**Community Levels**
+- Der Knopf **Community Levels** ist wie im Spiel da. Er zeigt die Level, die du im Level Builder lokal veröffentlicht hast.
+- Ist in Mano-Loader der Schalter **Community-Level offline** an, zeigt er die echten Community-Level vom Server. Du kannst sie ansehen und spielen, Ersteller-Profile ansehen und den Challenge Run spielen. Zeiten, Likes, Melden, Veröffentlichen und Krümel-Belohnungen gibt es dabei nicht.
+- Der **Challenge Run** läuft offline über Mano-Loader lokal auf deinem PC: Leben, Ergebnisse und Highscores werden nicht gesendet. Mit dem Schalter kommen die Level vom Server, sonst aus deinen lokal veröffentlichten Leveln.
 
 **Sonstiges**
 - Alle neuen Texte sind übersetzt (Deutsch, Französisch, Italienisch, Spanisch, Chinesisch, Japanisch, Koreanisch, Portugiesisch).
@@ -88,7 +95,7 @@ The mod also works without **[Mano-Loader](https://github.com/Mano-Craft/Mano-Lo
 
 **Without Mano-Loader these don't work:**
 - The **Mods** and **Texture Packs** buttons in the main menu.
-- Saving levels into a mod (Dev Level Builder and "Replace story level"). In the Dev Level Builder the level then only lasts until you close the game.
+- Saving levels into a mod (Dev Level Builder and "Replace story level").
 - The game is not offline and uses your normal save. Cheats therefore change your real save and run with Steam (Cloud, achievements, leaderboards).
 
 ### Install with Mano-Loader
@@ -121,17 +128,24 @@ A game update overwrites the mod's files. If the mod doesn't fit the new game ve
 - **Mods** and **Texture Packs** buttons bottom right in the main menu.
 
 **Dev Level Builder**
-- Under **Multiplayer**, the **Dev Level Builder** button takes the place of Community Levels. It opens the level editor the developers build the story levels with.
-- **Save** in the editor: the level is used right away. Then a window asks **which mod** to save the level into: an existing mod or **+ New mod…** with a name of your own. The mod you picked last is selected.
+- Under **Multiplayer**, the **Dev Level Builder** button sits next to **Level Builder**, with **Community Levels** below. **Dev Level Builder** opens the level editor the developers build the story levels with.
+- **Playtest** in the editor: you play the level, the story level in the game stays unchanged.
+- **Save** in the editor: a window asks **which mod** to save the level into: an existing mod or **+ New mod…** with a name of your own. The mod you picked last is selected.
 - The chosen mod is turned on. Turn it off in the mods menu and the original levels are back.
 - One mod can hold any number of levels. If another mod already replaces the same level, that one is turned off and stays in the list.
-- **Not now** or **Esc** saves into no mod.
+- **Not now** or **Esc** saves into no mod. The level then stays in the editor only, the original level in the game is not changed.
 - Boss arenas and saw-wave rooms can't be saved into a mod.
 - Replaced story levels send no times to the global leaderboards.
 
 **Level Builder (community level editor)**
 - **Export as json** saves the level as a `.json` file. The format is the same as a story level in a mod (`src\story-levels\level-NNN.json`). If the level is cleared, the best test time becomes the target time.
 - **Replace story level:** enter the level number, then **Replace**. Then, like in the Dev Level Builder, pick an existing mod or **+ New mod…** (suggested: "Level N - name").
+- **Unlock bosses:** when you pick a boss arena with a boss you have not beaten yet, the **lock** next to it can be clicked. One click unlocks the boss, but only in the builder. Your game progress stays as it is.
+
+**Community Levels**
+- The **Community Levels** button is there like in the game. It shows the levels you published locally in the Level Builder.
+- With the **Community levels offline** switch on in Mano-Loader, it shows the real community levels from the server. You can look at them, play them, view creator profiles and play the Challenge Run. There are no times, likes, reports, publishing or crumb rewards.
+- The **Challenge Run** runs locally on your PC through Mano-Loader while offline: lives, results and highscores are not sent. With the switch the levels come from the server, otherwise from your locally published levels.
 
 **Other**
 - All new texts are translated (German, French, Italian, Spanish, Chinese, Japanese, Korean, Portuguese).

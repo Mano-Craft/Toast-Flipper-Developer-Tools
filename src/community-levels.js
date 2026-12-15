@@ -1,6 +1,8 @@
 import { formatTime as formatRunTime } from './time-format.js';
 import { CommunityEditor, newCommunityLevel, toCommunityLevel } from './community-editor.js';
-import { FREE_SLOTS, levelDifficulty } from './community-rules.js';
+import { BOSS_CHOICES, DIFFICULTIES, FREE_SLOTS, LEVEL_TAGS, levelDifficulty, packedTags } from './community-rules.js';
+import { ChallengeRun } from './challenge-run.js';
+import { UNLOCK_ALL } from './dev-flags.js';
 import { decodeLevelCode, encodeLevelCode, packLevel, unpackLevel } from './level-code.js';
 import { COMMUNITY_LOGIN_MESSAGE, serverPost, serverRequest } from './online-leaderboard.js';
 import { encodeGhost } from './ghost-code.js';
@@ -9,6 +11,7 @@ import { getIdentity } from './identity.js';
 import { refreshPodium } from './podium-cursors.js';
 import { COMMUNITY_RANK_SCALE, COMMUNITY_REWARDS, claimOnce, claimRankReward, isClaimed } from './rewards.js';
 import { ORIGINAL_LEVELS, applyStoryOverrides, canReplaceStoryLevel, storyLevelFromPacked } from './levels.js';
+import { t } from './i18n.js';
 import { addStoryOverride, clearLegacyOverrides, getStoryOverrides, readLegacyOverrides } from './story-overrides.js';
 
 // Multiplayer → Level Builder and Community Levels.
@@ -38,7 +41,40 @@ const MAX_CLEARED_IDS = 2000;
 // No request goes to the server (no times, likes, slots or crumbs).
 // Set to false for the original online behaviour.
 const LOCAL_ONLY = true;
+// MOD (Developer Tools): with Mano-Loader's "Community levels" switch on, the
+// Community Levels screen lists and loads the real community levels from the
+// server (read only: no times, likes, publishing or crumbs, Mano-Loader blocks
+// everything else). Without the switch it shows the local levels as before.
+let communityOnline = false;
+const communityReady = fetch('__mods/list?kind=mods', { cache: 'no-store' })
+  .then((response) => response.json())
+  .then((result) => { communityOnline = Boolean(result?.ok && result.value?.communityNow); })
+  .catch(() => {});
+const localBrowse = () => LOCAL_ONLY && !communityOnline;
 const LOCAL_LEVELS_KEY = 'toast_toss_local_levels';
+
+// MOD (Developer Tools): the game's level editor (level-editor.js) keeps every
+// Save and Playtest of a story level in this key and lays it over the
+// original level at each start - also without a mod, so a test could break a
+// story level for good. Levels come into the game only through a mod now, so
+// these drafts are moved aside (kept, not deleted) before the editor reads them.
+// This module loads before game.js builds the editor.
+const EDITOR_DRAFTS_KEY = 'toast_toss_editor_levels';
+const EDITOR_DRAFTS_BACKUP_KEY = 'toast_toss_editor_levels_backup';
+function moveEditorDraftsAside() {
+  try {
+    const drafts = localStorage.getItem(EDITOR_DRAFTS_KEY);
+    if (drafts === null) return;
+    const backup = JSON.parse(localStorage.getItem(EDITOR_DRAFTS_BACKUP_KEY) || '[]');
+    const list = Array.isArray(backup) ? backup : [];
+    list.push({ movedAt: Date.now(), drafts });
+    localStorage.setItem(EDITOR_DRAFTS_BACKUP_KEY, JSON.stringify(list.slice(-10)));
+    localStorage.removeItem(EDITOR_DRAFTS_KEY);
+  } catch {
+    // Storage blocked: nothing to move.
+  }
+}
+moveEditorDraftsAside();
 
 // MOD: asks the desktop game's main process (electron/main.cjs, mods.cjs) to
 // create a mod for a replaced story level. → { id, turnedOff }
@@ -88,6 +124,13 @@ const NEW_MOD_VALUE = '.new'; // no mod folder starts with a dot
 const LEVEL_FILE_EXTENSION = '.tf1';
 const MAX_LEVEL_FILE_BYTES = 1024 * 1024;
 
+// Bosses unlocked with the lock in the Community Level Builder (_hookBossLock).
+const EDITOR_BOSSES_KEY = 'toast_toss_dev_editor_bosses';
+function editorBosses() {
+  const list = readJson(EDITOR_BOSSES_KEY, []);
+  return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : [];
+}
+
 function readLocalLevels() {
   const list = readJson(LOCAL_LEVELS_KEY, []);
   return Array.isArray(list) ? list.filter((level) => level && typeof level.id === 'string' && level.code) : [];
@@ -110,6 +153,25 @@ function newLocalLevelId() {
     for (let index = 0; index < 7; index++) id += chars[Math.floor(Math.random() * chars.length)];
     if (!taken.has(id)) return id;
   }
+}
+
+// The browser's filters: [browse key, label, [[value, label], …]]. The first
+// value is "no filter"; the rest become query parameters of /levels.
+const FILTERS = [
+  ['difficulty', 'Difficulty', [['', 'Any difficulty'], ...[...DIFFICULTIES].reverse().map(({ id, label }) => [id, label])]],
+  ['length', 'Length', [['', 'Any length'], ['0-10', 'Under 10 seconds'], ['10-30', '10 to 30 seconds'], ['30-60', '30 to 60 seconds'], ['60-0', 'Over a minute']]],
+  ['uploaded', 'Uploaded', [['', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month']]],
+  ['tags', 'Special', [['', 'Any level'], [String(LEVEL_TAGS.superHard), 'Super Hard'], [String(LEVEL_TAGS.boss), 'Boss arena'], [String(LEVEL_TAGS.waves), 'Wave room'], [String(LEVEL_TAGS.vertical), 'Vertical']]],
+  ['records', 'Records', [['', 'Any level'], ['mine', 'My records']]], // asked from /levels/records instead
+];
+const NO_FILTERS = Object.freeze(Object.fromEntries(FILTERS.map(([key]) => [key, ''])));
+const SORTS = [['new', 'Newest'], ['top', 'Most liked'], ['plays', 'Most played'], ['random', 'Random']];
+const RANDOM_PAGES = 10;
+
+// "Super Hard · Boss arena" for a level's LEVEL_TAGS bits.
+function tagText(tags) {
+  return [[LEVEL_TAGS.superHard, 'Super Hard'], [LEVEL_TAGS.boss, 'Boss arena'], [LEVEL_TAGS.waves, 'Wave room'], [LEVEL_TAGS.vertical, 'Vertical']]
+    .filter(([bit]) => tags & bit).map(([, label]) => label).join(' · ');
 }
 
 // Same layout = same fingerprint. The name and target time can change after a
@@ -157,6 +219,8 @@ function formatTime(seconds) {
 }
 
 // "Hard · 42% cleared", or "New · not enough players yet".
+const countText = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 function difficultyText(stats) {
   const difficulty = levelDifficulty(stats?.attempts, stats?.clears);
   return difficulty.rate === null
@@ -175,6 +239,8 @@ export class CommunityLevels {
     this.ui = game.gameUI;
     // MOD: hands the game to the shop's "+ Crumbs" button (game-ui.js).
     this.ui.attachCheats?.(game);
+    // MOD: the Multiplayer menu gets a "Dev Level Builder" button.
+    this._hookMultiplayerMenu();
     // MOD: replaced story levels from older versions become mods.
     void this._migrateLegacyStoryOverrides();
     this.drafts = this._loadDrafts();
@@ -183,16 +249,54 @@ export class CommunityLevels {
     this.publishedError = '';
     // period: the "Most liked" time span (worker TOP_PERIODS); a week by
     // default, so the list changes instead of always showing the same levels.
-    this.browse = { sort: 'new', period: 'week', page: 0 };
+    // creator: { id: one of their levels, name } while a profile is open.
+    this.browse = { sort: 'new', period: 'week', page: 0, q: '', creator: null, ...NO_FILTERS };
+    this.filtersOpen = false;
     this.editingDraftId = null;
     this.editor = new CommunityEditor(game.container, {
       drawLevel: (ctx, level, options) => game.drawLevelPreview(ctx, level, options),
       assetsReady: () => game._getAssetsReadyPromise?.(),
+      // MOD: plus the bosses unlocked with the lock in the builder (_hookBossLock).
+      bossesUnlocked: () => BOSS_CHOICES.map((_, index) => index)
+        .filter((index) => UNLOCK_ALL || game.completedLevels.has(`level_${BOSS_CHOICES[index].level}`)
+          || editorBosses().includes(BOSS_CHOICES[index].id)),
       onSave: (level) => this._saveEditedLevel(level),
       onTest: (level) => this._testEditedLevel(level),
       onClose: () => this._closeEditor(),
     });
     this._buildOverlay();
+    this.challenge = new ChallengeRun(this);
+    // MOD: offline, Mano-Loader runs the Challenge Run on this device.
+    this._hookBossLock();
+  }
+
+  openChallenge() { this.challenge.open(); }
+
+  // MOD (Developer Tools): in the Community Level Builder the lock next to a
+  // boss that is not beaten yet can be clicked: it unlocks that boss for the
+  // builder only. Story progress (completedLevels) is not changed.
+  _hookBossLock() {
+    const editor = this.editor;
+    const sync = editor?._syncArenaBar;
+    if (typeof sync !== 'function') return;
+    editor._syncArenaBar = function (...args) {
+      const result = sync.apply(this, args);
+      const lock = this.arenaBar?.querySelector('img[src$="assets/ui/lock.png"]');
+      if (!lock) return result;
+      const arena = this._arena?.();
+      const selected = Boolean(arena) && this.selected?.kind === arena.kind;
+      const index = selected ? BOSS_CHOICES.findIndex(({ id }) => id === arena.object.boss) : this.boss;
+      const boss = BOSS_CHOICES[index];
+      if (!boss) return result;
+      lock.style.cursor = 'pointer';
+      lock.title = t('Click to unlock this boss (only in the builder)');
+      lock.onclick = () => {
+        writeJson(EDITOR_BOSSES_KEY, [...new Set([...editorBosses(), boss.id])]);
+        this._syncArenaBar();
+        this._message?.(t('Boss unlocked in the builder.'));
+      };
+      return result;
+    };
   }
 
   // ---------------------------------------------------------------- drafts
@@ -255,7 +359,10 @@ export class CommunityLevels {
     const draftId = this.editingDraftId;
     this.game._playCustomLevel(level, {
       label: `Test · ${level.name}`,
+      editor: true, // the HUD's Editor button
       onWin: (time, _addLateReward, ghostFrames) => {
+        // "Test from here" skips a part of the level.
+        if (level.testStart) return 'Toaster reached! Test from the start to be able to publish.';
         const draft = this._draft(draftId);
         if (!draft) return 'Level cleared!';
         const fingerprint = layoutFingerprint(draft.level);
@@ -530,7 +637,7 @@ export class CommunityLevels {
       buy.onclick = () => this._runAction(buy, () => this._buySlot());
       row.appendChild(buy);
     } else if (nextLikes) {
-      row.appendChild(this._el('span', '', `Slot ${slots + 1} unlocks at ${nextLikes} likes on your levels (you have ${likes} ♥)`));
+      row.appendChild(this._el('span', '', `Slot ${slots + 1} unlocks at ${nextLikes} likes on your levels (you have ${likes})`));
     } else {
       row.appendChild(this._el('span', '', 'All publish slots unlocked!'));
     }
@@ -544,7 +651,7 @@ export class CommunityLevels {
     name.setAttribute('translate', 'no');
     top.appendChild(name);
     const stats = draft.publishedId ? this.published?.levels.get(draft.publishedId) : null;
-    if (stats) top.appendChild(this._el('div', 'font-size:15px; color:#80532f; white-space:nowrap;', `♥ ${stats.likes} · ▶ ${stats.plays} · ${difficultyText(stats)}`));
+    if (stats) top.appendChild(this._el('div', 'font-size:15px; color:#80532f; white-space:nowrap;', `${countText(stats.likes, 'like')} · ${countText(stats.plays, 'play')} · ${difficultyText(stats)}`));
     card.appendChild(top);
 
     const cleared = this._isCleared(draft);
@@ -778,60 +885,73 @@ export class CommunityLevels {
 
   // ---------------------------------------------------------------- browse screen
 
-  // MOD (Developer Tools): the Multiplayer menu's "Community Levels" button is
-  // "Dev Level Builder" now (the label: i18n.js MOD_RENAMED). Opened from that
-  // menu (no community screen open yet), it goes to the developer level editor;
-  // the community screens' own way back here (Back, a refresh) works as before.
   async openBrowser(notice = '', isError = false) {
-    if (!this.screen && !notice && this.openDevLevelBuilder()) return;
+    this.levelBack = null; // where a level page's Back goes instead of here
     this.screen = 'browse';
+    await communityReady;
+    if (this.screen !== 'browse') return;
     const body = this._openPanel('Community Levels');
     // Community levels are for verified Steam owners only (the worker refuses
     // to send a level to anyone else), so without a login there is nothing here.
-    if (!LOCAL_ONLY && !getIdentity().credentials) {
+    if (!localBrowse() && !getIdentity().credentials) {
       body.appendChild(this._notice(COMMUNITY_LOGIN_MESSAGE, true));
       body.appendChild(this._backButton('Back', () => this.close()));
       return;
     }
     if (notice) body.appendChild(this._notice(notice, isError));
 
-    const idRow = this._el('div', 'display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:14px;');
-    const idInput = this._idInput('Enter a level ID from a friend');
-    const openId = this.ui._actionButton('Open');
-    const open = () => {
-      const id = cleanLevelId(idInput.value);
-      if (id) this._showLevel({ id });
-      else this.openBrowser('Level IDs have 7 letters and numbers.', true);
+    const { browse } = this;
+    const show = (changes) => {
+      this.browse = { ...this.browse, page: changes.sort === 'random' ? Math.floor(Math.random() * RANDOM_PAGES) : 0, ...changes };
+      this.openBrowser();
     };
-    openId.onclick = open;
-    idInput.onkeydown = (event) => { if (event.key === 'Enter') open(); };
-    idRow.append(idInput, openId);
-    body.appendChild(idRow);
-
-    const tabs = this._el('div', 'display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;');
-    for (const [sort, label] of [['new', 'Newest'], ['top', 'Most liked']]) {
-      const tab = this._smallButton(label);
-      tab.style.minHeight = '40px';
-      if (this.browse.sort !== sort) tab.style.background = '#a7744a';
-      tab.onclick = () => {
-        this.browse = { ...this.browse, sort, page: 0 };
+    if (browse.creator) {
+      body.appendChild(this._creatorCard(browse.creator));
+    } else {
+      const searchRow = this._el('div', 'display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:12px;');
+      const input = this._idInput('Level, creator or level ID');
+      input.maxLength = 32;
+      input.oninput = null;
+      input.style.letterSpacing = '0';
+      input.style.textTransform = 'none';
+      input.style.textAlign = 'left';
+      input.value = browse.q;
+      input.setAttribute('aria-label', 'Search');
+      const search = this.ui._actionButton('Search');
+      search.onclick = () => show({ q: input.value.trim() });
+      input.onkeydown = (event) => { if (event.key === 'Enter') show({ q: input.value.trim() }); };
+      const active = FILTERS.filter(([key]) => browse[key]).length;
+      const filters = this.ui._actionButton('');
+      filters.textContent = active ? `Filters (${active})` : 'Filters';
+      if (!this.filtersOpen && !active) filters.style.background = '#a7744a';
+      filters.onclick = () => {
+        this.filtersOpen = !this.filtersOpen;
         this.openBrowser();
       };
+      searchRow.append(input, search, filters);
+      body.appendChild(searchRow);
+      if (this.filtersOpen) body.appendChild(this._filterRows(show));
+    }
+
+    const tabs = this._el('div', 'display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px;');
+    for (const [sort, label] of SORTS) {
+      const tab = this._smallButton(label);
+      tab.style.minHeight = '40px';
+      if (browse.sort !== sort) tab.style.background = '#a7744a';
+      // Pressing Random again draws other levels.
+      tab.onclick = () => show({ sort });
       tabs.appendChild(tab);
     }
     body.appendChild(tabs);
 
-    if (this.browse.sort === 'top') {
+    if (browse.sort === 'top' && !browse.creator) {
       const periods = this._el('div', 'display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:-4px 0 12px;');
       for (const [period, label] of [['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['all', 'All time']]) {
         const button = this._smallButton(label);
         button.style.minHeight = '34px';
         button.style.fontSize = '14px';
-        if (this.browse.period !== period) button.style.background = '#a7744a';
-        button.onclick = () => {
-          this.browse = { ...this.browse, period, page: 0 };
-          this.openBrowser();
-        };
+        if (browse.period !== period) button.style.background = '#a7744a';
+        button.onclick = () => show({ period });
         periods.appendChild(button);
       }
       body.appendChild(periods);
@@ -842,21 +962,42 @@ export class CommunityLevels {
     body.appendChild(list);
     const pager = this._el('div', 'display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; margin-bottom:14px;');
     body.appendChild(pager);
-    body.appendChild(this._backButton('Back', () => this.close()));
+    body.appendChild(this._backButton('Back', () => {
+      // A profile goes back to the list it was opened from.
+      if (browse.creator) {
+        this.browse = { ...(browse.creator.from || this.browse), creator: null };
+        this.openBrowser();
+      } else this.close();
+    }));
 
-    const { sort, period, page } = this.browse;
-    const stale = () => this.screen !== 'browse' || this.browse.sort !== sort
-      || this.browse.period !== period || this.browse.page !== page;
+    const { sort, page } = browse;
+    const period = browse.creator ? 'all' : browse.period;
+    const stale = () => this.screen !== 'browse' || this.browse !== browse || !list.isConnected;
     let data;
     try {
-      if (LOCAL_ONLY) {
-        const local = readLocalLevels();
+      if (localBrowse()) {
+        const q = (browse.q || '').toLowerCase();
+        const local = readLocalLevels().filter((level) => !q
+          || String(level.name || '').toLowerCase().includes(q) || String(level.id || '').toLowerCase().includes(q));
         if (sort === 'top') local.sort((a, b) => (b.likes || 0) - (a.likes || 0));
         else local.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         const perPage = 10;
         data = { levels: local.slice(page * perPage, (page + 1) * perPage), hasMore: local.length > (page + 1) * perPage };
       } else {
-        data = await serverRequest(`/levels?sort=${sort}${sort === 'top' ? `&period=${period}` : ''}&page=${page}`);
+        const query = this._browseQuery();
+        if (browse.creator?.player) {
+          // Their levels are found through one of them.
+          const { level } = await this._creatorProfile(browse.creator);
+          if (stale()) return;
+          if (!level) {
+            list.replaceChildren(this._notice('No published levels yet.'));
+            return;
+          }
+          query.set('creator', level);
+        }
+        data = browse.records && !browse.creator
+          ? await serverPost(`/levels/records?${query}`)
+          : await serverRequest(`/levels?${query}`);
       }
     } catch (error) {
       if (stale()) return;
@@ -868,23 +1009,185 @@ export class CommunityLevels {
     list.replaceChildren();
     if (!data.levels?.length) {
       const periodEmpty = sort === 'top' && period !== 'all' && !page;
-      list.appendChild(this._notice(page ? 'No more levels.'
+      const filtered = browse.q || FILTERS.some(([key]) => browse[key]);
+      list.appendChild(this._notice(sort !== 'random' && page ? 'No more levels.'
+        : browse.records && !browse.q ? 'No records here yet. Be the fastest on a level to see it here.'
+        : filtered ? 'No levels found. Try other words or fewer filters.'
         : periodEmpty ? 'No level got a like in this time yet. Try a longer time span.'
           : 'No levels published yet. Build one in the Level Builder!'));
     }
-    for (const level of data.levels || []) list.appendChild(this._levelRow(level));
+    for (const level of data.levels || []) {
+      // A server without the filters sends everything.
+      if (browse.creator && level.author !== browse.creator.name) continue;
+      list.appendChild(this._levelRow(level));
+    }
+    if (sort === 'random') {
+      const again = this._smallButton('Other levels');
+      again.style.gridColumn = '1 / -1';
+      again.onclick = () => show({ page: (page + 1) % RANDOM_PAGES });
+      pager.append(again);
+      return;
+    }
 
-    const previous = this._smallButton('◀ Previous', page === 0);
+    const previous = this._smallButton('Previous', page === 0);
     previous.onclick = () => {
-      this.browse.page = Math.max(0, page - 1);
+      this.browse = { ...this.browse, page: Math.max(0, page - 1) };
       this.openBrowser();
     };
-    const next = this._smallButton('Next ▶', !data.hasMore);
+    const next = this._smallButton('Next page', !data.hasMore);
     next.onclick = () => {
-      this.browse.page = page + 1;
+      this.browse = { ...this.browse, page: page + 1 };
       this.openBrowser();
     };
     pager.append(previous, this._el('div', 'font-size:16px; text-align:center;', `Page ${page + 1}`), next);
+  }
+
+  // The query of the list on screen. A profile ignores the search and filters.
+  _browseQuery() {
+    const { sort, period, page, q, creator, difficulty, length, uploaded, tags } = this.browse;
+    const query = new URLSearchParams({ sort, page });
+    if (creator) {
+      query.set('creator', creator.id);
+      return query;
+    }
+    if (sort === 'top') query.set('period', period);
+    const [minTime, maxTime] = length.split('-').map(Number);
+    for (const [key, value] of Object.entries({ q, difficulty, minTime, maxTime, uploaded, tags })) if (value) query.set(key, value);
+    return query;
+  }
+
+  _filterRows(show) {
+    const box = this._card();
+    box.style.cssText += 'display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px 14px; margin-bottom:12px;';
+    for (const [key, label, options] of FILTERS) {
+      const row = this._el('label', 'display:grid; grid-template-columns:86px 1fr; align-items:center; gap:8px; font-size:15px;');
+      row.appendChild(this._el('span', '', label));
+      const select = this._el('select', 'min-width:0; min-height:36px; padding:4px 8px; border:2px solid #c8843c; border-radius:10px; background:#fff8e8; color:#332014; font-family:\'Lonos\',system-ui,sans-serif; font-size:15px;');
+      for (const [value, text] of options) {
+        const option = this._el('option', '', text);
+        option.value = value;
+        select.appendChild(option);
+      }
+      select.value = this.browse[key];
+      select.onchange = () => show({ [key]: select.value });
+      row.appendChild(select);
+      box.appendChild(row);
+    }
+    if (FILTERS.some(([key]) => this.browse[key])) {
+      const clear = this._smallButton('Clear filters');
+      clear.onclick = () => show({ ...NO_FILTERS });
+      box.appendChild(clear);
+    }
+    return box;
+  }
+
+  // ---------------------------------------------------------------- creator profile
+
+  // player: the name of someone on the level's board, instead of its creator.
+  openCreator(levelId, name, player = '') {
+    // Remembers the list behind it, for Back.
+    const from = this.browse.creator ? this.browse.creator.from : this.browse;
+    this.browse = { ...this.browse, sort: 'new', page: 0, creator: { id: levelId, name, player, from } };
+    this.openBrowser();
+  }
+
+  // Multiplayer → My profile: the player's own levels together, and their
+  // Challenge Run highscores (kept in the save, so they follow the cloud save).
+  openProfile() {
+    this.screen = 'profile';
+    const body = this._openPanel('My profile');
+    const { name, avatar, credentials } = getIdentity();
+    const card = this._card();
+    card.style.cssText += 'display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:center; margin-bottom:12px;';
+    const text = this._el('div', 'min-width:0;');
+    const title = this._el('div', 'font-size:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', name || this.game.username);
+    title.setAttribute('translate', 'no');
+    const stats = this._el('div', 'font-size:16px; color:#80532f;', credentials ? 'Loading…' : 'Not logged in to Steam');
+    text.append(title, stats);
+    card.append(this.ui.playerAvatar(avatar, 56), text);
+    const best = this._el('div');
+    best.appendChild(this.challenge.bestCard());
+    body.append(card, best);
+    const list = this._el('div', 'display:flex; flex-direction:column; gap:8px; margin-bottom:12px;');
+    const records = this._el('div');
+    const run = this.ui._actionButton('Challenge Run');
+    run.style.cssText += ' display:block; width:100%; margin-bottom:12px;';
+    run.onclick = () => this.openChallenge();
+    body.append(run, records, list, this._backButton('Back', () => this.close()));
+    if (!credentials) return;
+    this.levelBack = () => this.openProfile();
+    // Highscores made on another device.
+    this.challenge._send('state').then(() => best.replaceChildren(this.challenge.bestCard())).catch(() => {});
+    serverPost('/levels/records?sort=plays').then(({ levels = [], hasMore }) => {
+      records.replaceChildren(this._recordList(levels));
+      if (!hasMore) return;
+      const all = this._smallButton('Show all');
+      all.style.cssText += ' display:block; margin:0 auto 12px;';
+      all.onclick = () => {
+        this.browse = { ...this.browse, ...NO_FILTERS, sort: 'plays', page: 0, q: '', creator: null, records: 'mine' };
+        this.openBrowser();
+      };
+      records.appendChild(all);
+    }).catch(() => {}); // the rest of the profile still shows the error
+    this._refreshPublished().then(() => {
+      const levels = [...(this.published?.levels.values() || [])];
+      const sum = (key) => levels.reduce((total, level) => total + (Number(level[key]) || 0), 0);
+      stats.textContent = this.publishedError
+        || [countText(levels.length, 'level'), countText(sum('likes'), 'like'), countText(sum('plays'), 'play'), countText(sum('clears'), 'clear')].join(' · ');
+      list.replaceChildren(this._el('div', 'font-size:20px; text-align:center;', 'Published levels'));
+      if (!levels.length) list.appendChild(this._notice('No published levels yet.'));
+      for (const level of levels) list.appendChild(this._levelRow({ ...level, author: name }));
+      this.ui._fitPanelToWindow?.(this.panel);
+    });
+  }
+
+  // The levels a player holds the record on.
+  _recordList(levels) {
+    const list = this._el('div', 'display:flex; flex-direction:column; gap:8px; margin-bottom:12px;');
+    list.appendChild(this._el('div', 'font-size:20px; text-align:center;', 'Records held'));
+    if (!levels.length) list.appendChild(this._notice('No records yet.'));
+    for (const level of levels) list.appendChild(this._levelRow(level));
+    return list;
+  }
+
+  // { name, avatar, level (one of theirs, or null), levels, likes, plays,
+  // clears, challenge, records }, loaded once per opened profile.
+  _creatorProfile(creator) {
+    creator.loading ||= serverRequest(`/creator?${new URLSearchParams({ level: creator.id, ...(creator.player ? { player: creator.player } : {}) })}`)
+      .then((profile) => {
+        creator.profile = profile;
+        return profile;
+      });
+    return creator.loading;
+  }
+
+  _creatorCard(creator) {
+    const card = this._card();
+    card.style.cssText += 'display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:center; margin-bottom:12px;';
+    const picture = this._el('div');
+    picture.appendChild(this.ui.playerAvatar(null, 56));
+    const text = this._el('div', 'min-width:0;');
+    const name = this._el('div', 'font-size:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', creator.name);
+    name.setAttribute('translate', 'no');
+    const stats = this._el('div', 'font-size:16px; color:#80532f;', 'Loading…');
+    text.append(name, stats);
+    card.append(picture, text);
+    const fill = (profile) => {
+      name.textContent = profile.name;
+      picture.replaceChildren(this.ui.playerAvatar(profile.avatar, 56));
+      stats.replaceChildren(
+        this._el('div', '', [countText(profile.levels, 'level'), countText(profile.likes, 'like'), countText(profile.plays, 'play'), countText(profile.clears, 'clear')].join(' · ')),
+      );
+    };
+    const box = this._el('div');
+    box.append(card, this.challenge.bestCard({}));
+    this._creatorProfile(creator).then((profile) => {
+      fill(profile);
+      box.replaceChildren(card, this.challenge.bestCard(profile.challenge));
+      if (profile.records?.length) box.appendChild(this._recordList(profile.records));
+      box.appendChild(this._el('div', 'font-size:20px; text-align:center; margin-bottom:8px;', 'Published levels'));
+    }).catch((error) => { stats.textContent = error.message; });
+    return box;
   }
 
   _levelRow(level) {
@@ -898,9 +1201,11 @@ export class CommunityLevels {
     const name = this._el('div', 'font-size:19px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', level.name);
     name.setAttribute('translate', 'no');
     text.appendChild(name);
-    const cleared = this.cleared.has(level.id) ? ' · ✓ cleared' : '';
-    text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', `by ${level.author} · ♥ ${level.likes}${level.recentLikes ? ` (+${level.recentLikes})` : ''} · ▶ ${level.plays}${cleared}`));
-    text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', difficultyText(level)));
+    const cleared = this.cleared.has(level.id) ? ' · Cleared' : '';
+    text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', `by ${level.author} · ${countText(level.likes, 'like')}${level.recentLikes ? ` (+${level.recentLikes})` : ''} · ${countText(level.plays, 'play')}${cleared}`));
+    const time = level.creatorTime > 0 ? ` · Creator time: ${formatTime(level.creatorTime)}` : '';
+    text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', `${difficultyText(level)}${time}`));
+    if (level.tags) text.appendChild(this._el('div', 'font-size:14px; color:#b0392c;', tagText(level.tags)));
     const open = this._smallButton('Open');
     row.append(text, open);
     row.onclick = () => this._showLevel({ id: level.id });
@@ -917,7 +1222,7 @@ export class CommunityLevels {
     if (!level.code) {
       body.appendChild(this._notice('Loading…'));
       try {
-        if (LOCAL_ONLY) {
+        if (localBrowse()) {
           details = findLocalLevel(level.id);
           if (!details) throw new Error(`No local level with the ID ${level.id}.`);
         } else {
@@ -942,25 +1247,26 @@ export class CommunityLevels {
     name.setAttribute('translate', 'no');
     body.appendChild(name);
     const meta = this._el('div', 'font-size:16px; text-align:center; color:#80532f; margin:4px 0 4px;',
-      `by ${details.author} · ♥ ${details.likes} · ▶ ${details.plays} · ID ${details.id}`);
-    meta.setAttribute('translate', 'no');
+      `by ${details.author} · ${countText(details.likes, 'like')} · ${countText(details.plays, 'play')} · ID ${details.id}`);
     body.appendChild(meta);
+    const tags = tagText(packedTags(decoded.packed));
+    if (tags) body.appendChild(this._el('div', 'font-size:16px; text-align:center; color:#b0392c; margin:0 0 4px;', tags));
     const timeText = details.creatorTime > 0 ? `Creator time: ${formatTime(details.creatorTime)} · ` : '';
     body.appendChild(this._el('div', 'font-size:16px; text-align:center; color:#80532f; margin:0 0 16px;',
       `${timeText}${difficultyText(details)}`));
     if (notice) body.appendChild(this._notice(notice, isError));
-    const openRewards = details.mine ? [] : this._openRewards(details);
+    const openRewards = details.mine || LOCAL_ONLY ? [] : this._openRewards(details);
     if (openRewards.length) body.appendChild(this._notice(openRewards.join(' · ')));
 
-    const play = this.ui._actionButton('▶ Play');
+    const play = this.ui._actionButton('Play');
     play.style.cssText += ' display:block; width:100%; margin-bottom:10px; font-size:20px;';
     play.onclick = () => this._play(details, decoded.packed);
     body.appendChild(play);
 
     const buttons = this._el('div', 'display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin-bottom:16px;');
-    if (!details.mine) {
+    if (!details.mine && !LOCAL_ONLY) {
       const canLike = this.cleared.has(details.id);
-      const like = this._smallButton(details.liked ? '♥ Liked' : '♡ Like', !canLike);
+      const like = this._smallButton(details.liked ? 'Liked' : 'Like', !canLike);
       like.title = canLike ? '' : 'Clear the level to like it.';
       like.onclick = async () => {
         like.disabled = true;
@@ -976,7 +1282,13 @@ export class CommunityLevels {
     const copy = this._smallButton('Copy ID');
     copy.onclick = () => this._copy(details.id, copy);
     buttons.appendChild(copy);
-    if (!details.mine) {
+    // MOD: creator profiles come from the server.
+    if (!localBrowse()) {
+      const creator = this._smallButton('Creator profile');
+      creator.onclick = () => this.openCreator(details.id, details.author);
+      buttons.appendChild(creator);
+    }
+    if (!details.mine && !LOCAL_ONLY) {
       const report = this._smallButton('Report');
       report.style.background = '#8e3b26';
       this._confirming(report, 'Report as offensive?', async () => {
@@ -990,12 +1302,12 @@ export class CommunityLevels {
       buttons.appendChild(report);
     }
     body.appendChild(buttons);
-    if (!details.mine && !this.cleared.has(details.id)) {
+    if (!details.mine && !LOCAL_ONLY && !this.cleared.has(details.id)) {
       body.appendChild(this._notice('Reach the toaster once to like this level.'));
     }
     const board = this._el('div', 'margin-bottom:14px;');
     body.appendChild(board);
-    body.appendChild(this._backButton('Back', () => this.openBrowser()));
+    body.appendChild(this._backButton('Back', () => (this.levelBack ? this.levelBack() : this.openBrowser())));
     this._fillTopTimes(board, details.id);
   }
 
@@ -1033,7 +1345,7 @@ export class CommunityLevels {
   }
 
   async _fillTopTimes(board, id) {
-    if (LOCAL_ONLY) return;
+    if (localBrowse()) return;
     let entries;
     try {
       entries = await this.game.onlineLeaderboard.getCommunityLeaderboard(id);
@@ -1053,13 +1365,17 @@ export class CommunityLevels {
       const row = this._el('div', `display:grid; grid-template-columns:34px 28px 1fr auto; gap:8px; align-items:center; padding:4px 0; font-size:16px;${entry.username === me ? ' font-weight:bold; color:#b56a1d;' : ''}`);
       const name = this._el('span', 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', entry.username);
       name.setAttribute('translate', 'no');
+      row.style.cursor = 'pointer';
+      row.title = 'Open profile';
+      row.onclick = () => this.openCreator(id, entry.username, entry.username);
       row.append(this._el('span', '', `${index + 1}.`), this.ui.playerAvatar(entry.avatar, 28), name, this._el('span', '', formatTime(entry.time)));
       card.appendChild(row);
     });
     board.appendChild(card);
   }
 
-  _play(details, packed) {
+  // override: a challenge run's label and hooks (challenge-run.js).
+  _play(details, packed, override = {}) {
     this.overlay.style.display = 'none';
     const level = toCommunityLevel(unpackLevel(packed));
     // The result screen's target and toast quality are measured against the creator.
@@ -1084,7 +1400,8 @@ export class CommunityLevels {
       ...(LOCAL_ONLY ? {} : { board: `c${details.id}` }),
       onWin: (time, addLateReward, ghostFrames, addNote) => {
         this._markCleared(details.id);
-        if (LOCAL_ONLY) return 'Level cleared!';
+        const note = override.onCleared?.(time, ghostFrames, addNote);
+        if (LOCAL_ONLY) return note ? `Level cleared! · ${note}` : 'Level cleared!';
         if (!details.mine) {
           this.game._unlockAchievement('COMMUNITY_CLEAR');
           // Community levels are where a one-flip clear is realistic. Not on
@@ -1105,7 +1422,7 @@ export class CommunityLevels {
           }
         }).catch(() => {});
         if (!details.mine) this.ui.setWinLike(like);
-        return 'Level cleared!';
+        return note ? `Level cleared! · ${note}` : 'Level cleared!';
       },
       showBoardAfterWin: () => {
         if (boardShown || details.mine) return false;
@@ -1113,12 +1430,109 @@ export class CommunityLevels {
         return true;
       },
       getLeaderboard: async () => {
-        if (LOCAL_ONLY) return [];
+        if (localBrowse()) return [];
         await submission?.catch(() => {});
         return online.getCommunityLeaderboard(details.id);
       },
       onExit: () => this._showLevel({ id: details.id }),
+      ...override,
     });
+  }
+
+  // MOD (Developer Tools): the Multiplayer menu (race-mode.js _showHome, not part
+  // of this mod) gets a "Dev Level Builder" button right below "Level Builder",
+  // built like the game's own buttons, that opens the developer level editor.
+  // _showHome builds the menu anew each time (open, Cancel, an error), so the
+  // button is added after every call.
+  _hookMultiplayerMenu() {
+    const race = this.game.race;
+    if (!race || race._modDevBuilderHooked) return;
+    const name = typeof race._showHome === 'function' ? '_showHome' : 'open';
+    if (typeof race[name] !== 'function') return;
+    const original = race[name].bind(race);
+    race[name] = (...args) => {
+      const result = original(...args);
+      try { this._addDevBuilderButton(); } catch (error) { console.warn('Dev Level Builder button:', error); }
+      return result;
+    };
+    race._modDevBuilderHooked = true;
+  }
+
+  _addDevBuilderButton() {
+    const race = this.game.race;
+    const labels = new Set(['Level Builder', t('Level Builder')]);
+    // The text node with the label (the button may hold an icon too).
+    const labelIn = (root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (labels.has(node.data.trim())) return node;
+      }
+      return null;
+    };
+    const root = race?.panelBody || race?.overlay || document;
+    const builder = [...root.querySelectorAll('button, [role="button"]')]
+      .find((button) => !button.dataset.modDevBuilder && labelIn(button));
+    if (!builder || builder.nextElementSibling?.dataset?.modDevBuilder) return;
+    document.querySelectorAll('[data-mod-dev-builder]').forEach((old) => old.remove());
+    let button;
+    if (typeof this.ui._actionButton === 'function' && builder.textContent.trim() === labelIn(builder).data.trim()) {
+      button = this.ui._actionButton('Dev Level Builder');
+      button.style.cssText = builder.style.cssText;
+    } else {
+      button = builder.cloneNode(true);
+      button.removeAttribute('id');
+      labelIn(button).data = 'Dev Level Builder';
+    }
+    button.dataset.modDevBuilder = '1';
+    button.disabled = false;
+    button.onclick = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (race) race.phase = 'idle';
+      this.openDevLevelBuilder();
+    };
+    builder.after(button);
+    this._widenCommunityButton(builder, button);
+  }
+
+  // The Community Levels button as wide as Level Builder and Dev Level Builder
+  // together: in a grid it takes a whole row, otherwise it gets their width.
+  _widenCommunityButton(builder, devButton) {
+    const labels = new Set(['Community Levels', t('Community Levels')]);
+    const community = [...builder.parentElement.children].find((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (labels.has(node.data.trim())) return true;
+      }
+      return false;
+    });
+    if (!community) return;
+    const parent = getComputedStyle(builder.parentElement);
+    if (parent.display.includes('grid')) {
+      community.style.gridColumn = '1 / -1';
+      return;
+    }
+    const fit = () => {
+      const a = builder.getBoundingClientRect();
+      const b = devButton.getBoundingClientRect();
+      if (!a.width || !b.width) return;
+      const sameRow = Math.abs(a.top - b.top) < 2;
+      const width = sameRow ? Math.max(a.right, b.right) - Math.min(a.left, b.left) : Math.max(a.width, b.width);
+      community.style.boxSizing = 'border-box';
+      community.style.flex = '0 0 auto';
+      community.style.width = `${Math.round(width)}px`;
+      community.style.maxWidth = 'none';
+    };
+    fit();
+    requestAnimationFrame(fit);
+    if (!this._communityResizeHooked) {
+      this._communityResizeHooked = true;
+      window.addEventListener('resize', () => {
+        const dev = document.querySelector('[data-mod-dev-builder]');
+        const lb = dev?.previousElementSibling;
+        if (dev && lb && dev.isConnected) this._widenCommunityButton(lb, dev);
+      });
+    }
   }
 
   // MOD (Developer Tools): the game's developer level editor (level-editor.js).
@@ -1150,25 +1564,52 @@ export class CommunityLevels {
   // "Save" in the Dev Level Builder calls game._applyEditorLevel (the level is
   // used in this session). Afterwards the player picks the mod the level is
   // saved into, so it stays after a restart (like "Replace story level").
+  // "Save" in the Dev Level Builder: the player picks the mod the level is
+  // saved into. Only then (with that mod on) does the level replace the story
+  // level in the game; without a mod it stays in the editor only. Playtest
+  // never changes a story level and asks for no mod.
   _hookEditorSave() {
     const game = this.game;
-    if (game._modLevelSaveHooked || typeof game._applyEditorLevel !== 'function') return;
+    const editor = game.levelEditor;
+    if (game._modLevelSaveHooked || typeof game._applyEditorLevel !== 'function' || !editor) return;
     const apply = game._applyEditorLevel.bind(game);
+    // The editor writes saved levels into its own list: give it a copy, so
+    // nothing reaches the game's LEVELS by that way.
+    if (Array.isArray(editor.levels)) editor.levels = [...editor.levels];
+    let playtesting = false;
+    if (typeof editor._save === 'function') {
+      const save = editor._save.bind(editor);
+      editor._save = (...args) => {
+        const result = save(...args);
+        moveEditorDraftsAside(); // never laid over a story level at the next start
+        if (editor.currentIndex >= 0 && !playtesting) editor._message?.('Only in the editor for now. Pick a mod to keep the level in the game.');
+        return result;
+      };
+    }
+    if (typeof editor._playtest === 'function') {
+      const playtest = editor._playtest.bind(editor);
+      editor._playtest = (...args) => {
+        playtesting = true;
+        try { return playtest(...args); } finally { playtesting = false; }
+      };
+    }
     game._applyEditorLevel = (level, index) => {
-      const result = apply(level, index);
+      if (playtesting || !Number.isInteger(index) || !level) return undefined;
       try {
-        if (Number.isInteger(index) && level) {
-          this._showSaveToMod(index, {
-            level,
-            name: level.name,
-            newModName: 'My Story Levels',
-            onSaved: (result) => { if (result.active) level.storyOverride = true; }, // the object in LEVELS: no global times for it
-          });
-        }
+        this._showSaveToMod(index, {
+          level,
+          name: level.name,
+          newModName: 'My Story Levels',
+          onSaved: (result) => {
+            if (!result.active) return; // in a mod that is off: not in the game yet
+            apply(level, index);
+            level.storyOverride = true; // the object in LEVELS: no global times for it
+          },
+        });
       } catch (error) {
         console.warn('Dev Level Builder: the mod picker could not open.', error);
       }
-      return result;
+      return undefined;
     };
     game._modLevelSaveHooked = true;
   }
