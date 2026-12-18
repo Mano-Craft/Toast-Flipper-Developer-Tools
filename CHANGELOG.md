@@ -6,13 +6,42 @@
 
 ## Deutsch
 
-### 1.0.2 – 14. Dezember 2026
+### 1.1.0 – 18. Dezember 2026
 
-Für Toast Flipper **1.0.3.1** und Mano-Loader **1.0.3**.
+Für Toast Flipper **1.0.4** und Mano-Loader **1.0.4**. Alle Änderungen seit 1.0.2.
+
+#### Cheats, Menü-Knöpfe und Übersetzungen als Script
+- Die Cheats (Krümel, Level, Super schwer, Sammlung), die Knöpfe **Mods** / **Texture Packs**, der Online-Hinweis im Hauptmenü und die Übersetzungen sind jetzt ein **Mod-Script** (`src\mod-scripts\developer-tools.js`).
+- Das Script lädt nur Mano-Loader ins Spiel. Ins Originalspiel kopiert, gibt es diese Teile gar nicht.
+- `ui/game-ui.js` ist jetzt die Datei des Spiels, nur die Danksagung (Special Thanks) mit den Moddern des Spiels ist geändert.
+- `i18n.js` bringt Developer Tools nicht mehr mit. Andere Mods können sie jetzt ändern, ohne mit Developer Tools zusammenzustoßen.
+- Die Übersetzungen gelten wie bisher auch im Mods-Fenster und wechseln mit der Sprache im Spiel.
+
+#### Braucht jetzt Mano-Loader
+- **Developer Tools geht nur noch mit Mano-Loader** und solange das Spiel offline läuft. Online bleiben die Cheats, der Dev Level Builder und das Boss-Freischalten im Level Builder aus, im Hauptmenü steht dann ein Hinweis.
+- So landen Cheats nicht in deinem normalen Spielstand oder im neuen Krümelkonto auf dem Server.
+- Die Anleitung „Installieren ohne Mano-Loader“ gibt es nicht mehr.
 
 #### Spiel-Update
-- **Angepasst an Toast Flipper 1.0.3.1** (das Spiel-Update vom Dezember ohne neue Versionsnummer): Die Spieldateien, die Developer Tools mitbringt (`i18n.js`, `ui/game-ui.js`, `community-levels.js`, `online-leaderboard.js`), enthalten jetzt die Änderungen des Updates, zum Beispiel Suche, Filter und Ersteller-Profile bei den Community Levels und den Challenge Run.
-- Für Toast Flipper 1.0.3 passt diese Version nicht mehr.
+- **Angepasst an Toast Flipper 1.0.4:** Die Spieldateien, die Developer Tools mitbringt (`community-levels.js`, `online-leaderboard.js`, `ui/game-ui.js`), enthalten jetzt die Änderungen des Updates, zum Beispiel die neuen Spielerprofile mit Titeln und die Spielersuche.
+- Im Gewonnen-Fenster ist nur noch **Weiter** hell, wenn es ein nächstes Level gibt (aus dem Spiel übernommen).
+- Für ältere Spielversionen passt diese Version nicht mehr.
+
+#### Profile offline
+- **Mein Profil** zeigt dein Profil, ohne es an den Server zu senden. Titel kaufst du mit den Krümeln dieses Spielstands.
+- **Spieler suchen** und der Tab **Players** in den Community Levels gibt es nur mit dem Schalter **Community-Level offline** von Mano-Loader, sonst sind sie ausgeblendet.
+
+#### Sonstiges
+- Übersetzungen für die neuen Hinweise.
+- Alle anderen Funktionen von Developer Tools bleiben wie bisher.
+
+### 1.0.2 – 14. Dezember 2026
+
+Für Toast Flipper **1.0.3** (mit dem Spiel-Update vom Dezember) und Mano-Loader **1.0.3**.
+
+#### Spiel-Update
+- **Angepasst an das Spiel-Update vom Dezember** (ohne neue Versionsnummer): Die Spieldateien, die Developer Tools mitbringt (`i18n.js`, `ui/game-ui.js`, `community-levels.js`, `online-leaderboard.js`), enthalten jetzt die Änderungen des Updates, zum Beispiel Suche, Filter und Ersteller-Profile bei den Community Levels und den Challenge Run.
+- Für Toast Flipper 1.0.3 ohne dieses Update passt diese Version nicht mehr.
 
 #### Dev Level Builder
 - **Playtest** verändert kein Story-Level mehr. Du spielst dein Level, das Level im Spiel bleibt das Original.
@@ -39,17 +68,68 @@ Für Toast Flipper **1.0.3.1** und Mano-Loader **1.0.3**.
 - Neue Datei `LICENSE` mit den Lizenzbedingungen.
 - Alle anderen Funktionen von Developer Tools bleiben wie bisher.
 
+### 1.0.1 – 7. Dezember 2026
+
+Für Toast Flipper **1.0.3** und Mano-Loader **1.0.2**.
+
+- **Angepasst an Toast Flipper 1.0.3:** Die Spieldateien, die Developer Tools mitbringt (`i18n.js`, `ui/game-ui.js`, `levels.js`, `community-levels.js`, `online-leaderboard.js`), enthalten jetzt die Änderungen des Spiel-Updates, zum Beispiel die Einstellung **Dark mode**, die neuen Teile im Level-Editor (Knopf, Barriere, Himmelssäge) und das neue Konto mit Cloud-Spielstand.
+- Alle Funktionen von Developer Tools bleiben wie bisher.
+- Übersetzungen für die neuen Texte von Mano-Loader 1.0.2.
+- Für Toast Flipper 1.0.2 passt diese Version nicht mehr.
+
+### 1.0.0 – 3. Dezember 2026
+
+Erste Veröffentlichung. Für Toast Flipper **1.0.2** und Mano-Loader **1.0.0**.
+
+- **Cheats:** Krümel hinzufügen und zurücksetzen, Story-Level freischalten und wieder sperren, Super schwer freischalten und sperren, Skins, Spuren und Cursor in der Sammlung freischalten und sperren.
+- **Mods** und **Texture Packs** als Knöpfe im Hauptmenü.
+- **Dev Level Builder** unter Multiplayer, anstelle der Community Levels. Öffnet den Level-Editor des Spiels.
+- **Level in eine Mod speichern:** Nach dem Speichern im Dev Level Builder wählst du eine vorhandene Mod oder legst eine neue an. Das Level bleibt so auch nach einem Neustart, und ausschalten bringt das Original zurück.
+- Ersetzte Story-Level schicken keine Zeiten an die globalen Bestenlisten.
+- Übersetzungen für alle neuen Texte in allen Sprachen des Spiels.
+- Die Taste **Esc** für die Einstellungen ist entfernt, weil das Spiel sie seit 1.0.2 selbst hat.
+- Solange die Mod an ist, läuft das Spiel offline.
+
 ---
 
 ## English
 
-### 1.0.2 – December 14, 2026
+### 1.1.0 – December 18, 2026
 
-For Toast Flipper **1.0.3.1** and Mano-Loader **1.0.3**.
+For Toast Flipper **1.0.4** and Mano-Loader **1.0.4**. All changes since 1.0.2.
+
+#### Cheats, menu buttons and translations as a script
+- The cheats (crumbs, levels, Super Hard, collection), the **Mods** / **Texture Packs** buttons, the online note in the main menu and the translations are now a **mod script** (`src\mod-scripts\developer-tools.js`).
+- Only Mano-Loader loads the script into the game. Copied into the original game, these parts don't exist at all.
+- `ui/game-ui.js` is now the game's own file; only the Special Thanks with the modders of the game are changed.
+- Developer Tools no longer brings `i18n.js`. Other mods can now change it without clashing with Developer Tools.
+- The translations still cover the mods window and follow the game's language.
+
+#### Needs Mano-Loader now
+- **Developer Tools now only works with Mano-Loader** and while the game runs offline. Online, the cheats, the Dev Level Builder and the boss unlocking in the Level Builder stay off, and the main menu shows a note.
+- This way cheats stay out of your normal save and the new crumb account on the server.
+- The "Install without Mano-Loader" guide is gone.
 
 #### Game update
-- **Updated for Toast Flipper 1.0.3.1** (the December game update without a new version number): the game files Developer Tools brings (`i18n.js`, `ui/game-ui.js`, `community-levels.js`, `online-leaderboard.js`) now contain the changes of the update, for example search, filters and creator profiles in Community Levels and the Challenge Run.
-- This version no longer fits Toast Flipper 1.0.3.
+- **Updated for Toast Flipper 1.0.4:** the game files Developer Tools brings (`community-levels.js`, `online-leaderboard.js`, `ui/game-ui.js`) now contain the changes of the update, for example the new player profiles with titles and the player search.
+- On the win screen only **Next** is light when there is a next level (taken from the game).
+- This version no longer fits older game versions.
+
+#### Profiles offline
+- **My profile** shows your profile without sending it to the server. Titles are bought with this save's crumbs.
+- **Find players** and the **Players** tab in Community Levels are only there with Mano-Loader's **Community levels offline** switch; otherwise they are hidden.
+
+#### Other
+- Translations for the new notes.
+- All other features of Developer Tools stay as before.
+
+### 1.0.2 – December 14, 2026
+
+For Toast Flipper **1.0.3** (with the December game update) and Mano-Loader **1.0.3**.
+
+#### Game update
+- **Updated for the December game update** (without a new version number): the game files Developer Tools brings (`i18n.js`, `ui/game-ui.js`, `community-levels.js`, `online-leaderboard.js`) now contain the changes of the update, for example search, filters and creator profiles in Community Levels and the Challenge Run.
+- This version no longer fits Toast Flipper 1.0.3 without that update.
 
 #### Dev Level Builder
 - **Playtest** no longer changes a story level. You play your level, the level in the game stays the original.
@@ -75,3 +155,25 @@ For Toast Flipper **1.0.3.1** and Mano-Loader **1.0.3**.
 - Translations for all new texts.
 - New `LICENSE` file with the license terms.
 - All other features of Developer Tools stay as before.
+
+### 1.0.1 – December 7, 2026
+
+For Toast Flipper **1.0.3** and Mano-Loader **1.0.2**.
+
+- **Updated for Toast Flipper 1.0.3:** the game files Developer Tools brings (`i18n.js`, `ui/game-ui.js`, `levels.js`, `community-levels.js`, `online-leaderboard.js`) now contain the changes of the game update, for example the **Dark mode** setting, the new level editor parts (button, barrier, sky saw) and the new account with cloud save.
+- All features of Developer Tools stay as before.
+- Translations for the new texts of Mano-Loader 1.0.2.
+- This version no longer fits Toast Flipper 1.0.2.
+
+### 1.0.0 – December 3, 2026
+
+First release. For Toast Flipper **1.0.2** and Mano-Loader **1.0.0**.
+
+- **Cheats:** add and reset crumbs, unlock and lock story levels again, unlock and lock Super Hard, unlock and lock skins, trails and cursors in the collection.
+- **Mods** and **Texture Packs** buttons in the main menu.
+- **Dev Level Builder** under Multiplayer, in place of Community Levels. Opens the game's level editor.
+- **Save levels into a mod:** after saving in the Dev Level Builder you pick an existing mod or make a new one. The level then stays after a restart, and turning the mod off brings the original back.
+- Replaced story levels send no times to the global leaderboards.
+- Translations for all new texts in every language of the game.
+- The **Esc** key for the settings is removed, because the game has it itself since 1.0.2.
+- While the mod is on, the game runs offline.

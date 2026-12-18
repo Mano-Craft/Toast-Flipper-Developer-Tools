@@ -1,9 +1,9 @@
 {
   "name": "Developer Tools",
-  "version": "1.0.2",
-  "gameVersion": "1.0.3.1",
+  "version": "1.1.0",
+  "gameVersion": "1.0.4",
   "author": "Mano-Craft",
   "updateUrl": "https://mano-craft.github.io/Toast-Flipper-Developer-Tools/version.json",
   "offline": true,
-  "description": "Cheat buttons (crumbs, level unlocks, Super Hard, collection), Mods / Texture Packs buttons in the main menu, a Dev Level Builder (the game's developer level editor, in Multiplayer below Level Builder), a local Level Builder with .tf1 export/import, story level replacing as mods, and translations for all of it. Made for the game update of December 2026. Turn it off for the original game. While it is on, the game runs offline (no Steam login, no online servers) - after a restart."
+  "description": "Cheat buttons (crumbs, level unlocks, Super Hard, collection), Mods / Texture Packs buttons in the main menu, a Dev Level Builder (the game's developer level editor, in Multiplayer below Level Builder), a local Level Builder with .tf1 export/import, story level replacing as mods, and translations for all of it. Made for Toast Flipper 1.0.4. Needs Mano-Loader: the cheats, menu buttons and translations are a mod script that only Mano-Loader loads; online the cheats stay off. Turn it off for the original game. While it is on, the game runs offline (no Steam login, no online servers) - after a restart."
 }

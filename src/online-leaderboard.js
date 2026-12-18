@@ -21,6 +21,13 @@ const STEAM_AVATAR_URL = /^https:\/\/avatars\.(?:[a-z0-9-]+\.)*(?:steamstatic|st
 
 // Shared fetch for every route of the leaderboard worker. Errors carry the
 // server's message so the UI can show it as is.
+// The server wallet (wallet-client.js) listens for balances in answers:
+// submits and likes carry { wallet: { crumbs } } for moved accounts.
+let walletListener = null;
+export function onServerWallet(listener) {
+  walletListener = listener;
+}
+
 export async function serverRequest(path, options = {}) {
   if (!ONLINE_SERVER_URL) throw new Error('The online server is not configured.');
   const controller = new AbortController();
@@ -44,6 +51,9 @@ export async function serverRequest(path, options = {}) {
     error.status = response.status; // 422: a top run whose ghost failed its check
     error.data = payload; // e.g. the cloud save's revision on a 409 (cloud-save.js)
     throw error;
+  }
+  if (walletListener && Number.isFinite(payload?.wallet?.crumbs)) {
+    try { walletListener(payload.wallet); } catch { /* the answer still counts */ }
   }
   return payload;
 }

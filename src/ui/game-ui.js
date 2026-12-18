@@ -7,32 +7,15 @@ import { IS_DEV } from '../dev-flags.js';
 import { canUseOnline, getIdentity } from '../identity.js';
 import { IS_ANDROID, IS_IOS, PLATFORM } from '../platform.js';
 import { PREMIUM_GATED, addEndlessRun, buyPremium, canStartEndlessRun, isPremium, onPremiumChange, premiumPrice, restorePremium } from '../premium.js';
-import { rewardedAdsAvailable, showPrivacyOptions, showRewardedAd } from '../ads.js';
+import { adStatusText, onAdStatus, rewardedAdsAvailable, showPrivacyOptions, showRewardedAd } from '../ads.js';
 import { arrowGlyph } from './arrow-glyph.js';
 import { AccountPage, confirmReportName, showCloudConflict } from './account-ui.js';
 import {
-  CURSORS, DIAMOND_GOLDS, getActiveCursor, getPodium, isCursorUnlocked, refreshPodium, selectCursor, unlockCursorCheat,
-  lockCursorCheat, isCursorCheatOnly,
+  CURSORS, DIAMOND_GOLDS, getActiveCursor, getPodium, isCursorUnlocked, refreshPodium, selectCursor,
 } from '../podium-cursors.js';
 import {
   FPS_LIMITS, RESOLUTIONS, QUALITIES, resolutionId, resolutionLabel, fpsLabel, qualityLabel, bindingLabel, mouseBinding, keyBinding, BINDING_KEYS,
 } from '../settings.js';
-
-// MOD: a "+ Crumbs" button in the shop. Needs the game object, which
-// community-levels.js hands over through attachCheats(game) at startup.
-// Set to false to hide the button.
-const CHEAT_CRUMBS = true;
-const CHEAT_CRUMBS_MAX = 1_000_000_000; // per click
-// MOD: "Unlock up to" / "Unlock all" in the story level select. Unlocks for
-// the difficulty being played (Hard and Super Hard keep separate progress).
-const CHEAT_UNLOCK = true;
-// MOD: "Unlock Super Hard" in the difficulty picker (shown while it is locked).
-const CHEAT_SUPER_HARD = true;
-// MOD: "Unlock" on every locked skin, trail and cursor in the collection, and
-// "Unlock all" per tab.
-const CHEAT_COSMETICS = true;
-// MOD: "Mods" / "Texture Packs" buttons bottom right in the main menu.
-const MOD_MENU_BUTTONS = true;
 
 const MENU_HITMAP_WIDTH = 320;
 const MENU_HITMAP_HEIGHT = 180;
@@ -42,6 +25,10 @@ const MENU_HITMAP_HEIGHT = 180;
 const MENU_TOUCH_REACH_SCREEN_PX = 14;
 const MENU_TOUCH_SLOP_SCREEN_PX = 24;
 const MENU_ART_SCALE = 4;
+// The main menu art is 16:9; screens outside this range crop it instead of
+// stretching it further (see mainMenuStage).
+const MENU_MIN_ASPECT = 1.6;
+const MENU_MAX_ASPECT = 1.95;
 
 export class GameUI {
   constructor(container, {
@@ -188,14 +175,22 @@ export class GameUI {
     this.mainMenu.style.cssText = `
       position:absolute; inset:0; display:none; align-items:center; justify-content:center;
       pointer-events:auto; z-index:60; background:#090909; overflow:hidden;
-      font-family:'Lonos',system-ui,sans-serif;
+      font-family:'Lonos',system-ui,sans-serif; container-type:size;
     `;
     this.uiWrap.appendChild(this.mainMenu);
 
+    // The artwork, its slice masks and the pointer are 1280 x 720 (16:9) and
+    // are all stretched over the stage together. The stage keeps close to 16:9
+    // (MENU_MIN_ASPECT to MENU_MAX_ASPECT) and covers the screen from the
+    // bottom left: a wider screen (phones, about 2.17:1) loses a bit of the
+    // bag's top, a narrower one (iPad, 4:3) some empty wall on the right,
+    // instead of the whole menu being pulled wide or squashed. Without
+    // container query units (iOS 15) it falls back to filling the screen.
     this.mainMenuStage = document.createElement('div');
     this.mainMenuStage.style.cssText = `
-      position:relative; width:100%; height:100%;
-      flex:0 0 auto; overflow:hidden; user-select:none; touch-action:none;
+      position:absolute; left:0; bottom:0; width:100%; height:100%;
+      width:max(100cqw, ${MENU_MIN_ASPECT * 100}cqh); height:max(100cqh, calc(100cqw / ${MENU_MAX_ASPECT}));
+      overflow:hidden; user-select:none; touch-action:none;
       background:#090909;
     `;
     this.mainMenu.appendChild(this.mainMenuStage);
@@ -356,25 +351,7 @@ export class GameUI {
       color:#fff; font:400 20px 'Lonos',system-ui,sans-serif; text-shadow:2px 2px 0 rgba(0,0,0,0.7);
       opacity:0; transition:opacity 150ms ease; pointer-events:none; white-space:nowrap;
     `;
-    this.mainMenuStage.appendChild(this.mainMenuStatus);
-
-    // MOD MANAGER: "Mods" and "Texture Packs" bottom right. They open
-    // mods.html in a window of its own (electron/main.cjs, mods.cjs).
-    if (MOD_MENU_BUTTONS) {
-      const modButtons = document.createElement('div');
-      modButtons.style.cssText = 'position:absolute; right:2%; bottom:3%; z-index:2; display:flex; gap:10px; pointer-events:auto;';
-      for (const [label, kind] of [['Mods', 'mods'], ['Texture Packs', 'textures']]) {
-        const button = this._actionButton(label);
-        button.style.cssText += ' font-size:18px; padding:8px 16px; box-shadow:0 3px 0 rgba(0,0,0,0.45);';
-        button.onpointerdown = (event) => event.stopPropagation();
-        button.onclick = (event) => {
-          event.stopPropagation();
-          window.open(`mods.html?kind=${kind}`, 'toast-mods');
-        };
-        modButtons.appendChild(button);
-      }
-      this.mainMenu.appendChild(modButtons);
-    }
+    this.mainMenu.appendChild(this.mainMenuStatus); // centred on the screen, not the cropped stage
 
     // Toast scene wipe: the destination is revealed on the left while the
     // scene being left remains on the right. Nothing opaque sits behind it.
@@ -431,7 +408,7 @@ export class GameUI {
     const supportersButtonLabel = document.createElement('span');
     supportersButtonLabel.textContent = 'Special Thanks';
     this.supportersButton.appendChild(supportersButtonLabel);
-    this.mainMenuStage.appendChild(this.supportersButton);
+    this.mainMenu.appendChild(this.supportersButton); // stays on screen when the stage is cropped
     this.supportersButton.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.supportersButton.addEventListener('pointerup', (event) => event.stopPropagation());
     this.supportersButton.addEventListener('click', (event) => {
@@ -720,17 +697,6 @@ export class GameUI {
     this.difficultyHard = option('Hard', 'With aim preview');
     this.difficultySuperHard = option('Super Hard', 'No aim preview');
 
-    if (CHEAT_SUPER_HARD) {
-      this.superHardUnlockBtn = this._actionButton('🔓 Unlock Super Hard');
-      this.superHardUnlockBtn.style.cssText += ' display:block; width:100%; margin-bottom:14px;';
-      this.superHardUnlockBtn.onclick = () => this._cheatUnlockSuperHard();
-      panel.appendChild(this.superHardUnlockBtn);
-      this.superHardLockBtn = this._actionButton('🔒 Lock Super Hard');
-      this.superHardLockBtn.style.cssText += ' display:block; width:100%; margin-bottom:14px; background:#8e3b26;';
-      this._cheatConfirm(this.superHardLockBtn, 'Sure? Click again', () => this._cheatLockSuperHard());
-      panel.appendChild(this.superHardLockBtn);
-    }
-
     const back = this._actionButton('Back');
     back.style.marginTop = '6px';
     back.onclick = () => this.hideDifficultyPicker();
@@ -739,10 +705,6 @@ export class GameUI {
 
   showDifficultyPicker({ superHardUnlocked, onPick }) {
     this.hideTutorialNotes();
-    // MOD: kept so the unlock button can show the picker again, unlocked.
-    this.difficultyPickerOptions = { superHardUnlocked, onPick };
-    if (this.superHardUnlockBtn) this.superHardUnlockBtn.style.display = superHardUnlocked ? 'none' : 'block';
-    if (this.superHardLockBtn) this.superHardLockBtn.style.display = superHardUnlocked ? 'block' : 'none';
     const { button: hard } = this.difficultyHard;
     const { button: superHard, nameEl, infoEl } = this.difficultySuperHard;
     hard.onclick = () => { this.hideDifficultyPicker(); onPick('hard'); };
@@ -1573,27 +1535,6 @@ export class GameUI {
     this.shopCollectionBtn.onclick = () => this.onCollectionOpen?.();
     this.shopPanel.appendChild(this.shopCollectionBtn);
 
-    if (CHEAT_CRUMBS) {
-      const cheatRow = document.createElement('div');
-      cheatRow.style.cssText = 'display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; margin:0 auto 16px;';
-      const amountInput = document.createElement('input');
-      amountInput.type = 'number';
-      amountInput.min = '1';
-      amountInput.max = String(CHEAT_CRUMBS_MAX);
-      amountInput.step = '1';
-      amountInput.value = '1000';
-      amountInput.setAttribute('aria-label', 'Crumbs to add');
-      amountInput.style.cssText = 'width:140px; min-height:44px; box-sizing:border-box; padding:6px 10px; border:2px solid #c8843c; border-radius:10px; background:#fff8e8; color:#332014; font:18px \'Lonos\',system-ui,sans-serif; text-align:center;';
-      const addButton = this._actionButton('+ Crumbs');
-      addButton.onclick = () => this._cheatAddCrumbs(amountInput.value);
-      amountInput.onkeydown = (event) => { if (event.key === 'Enter') this._cheatAddCrumbs(amountInput.value); };
-      const resetCrumbs = this._actionButton('Reset crumbs');
-      resetCrumbs.style.background = '#8e3b26';
-      this._cheatConfirm(resetCrumbs, 'Sure? Click again', () => this._cheatResetCrumbs());
-      cheatRow.append(amountInput, addButton, resetCrumbs);
-      this.shopPanel.appendChild(cheatRow);
-    }
-
     this.shopPackCard = document.createElement('section');
     this.shopPackCard.style.cssText = 'box-sizing:border-box; display:flex; align-items:center; gap:18px; padding:12px 16px; border:2px solid rgba(200,132,60,0.55); border-radius:14px; background:rgba(255,248,232,0.86);';
     const packIcon = document.createElement('img');
@@ -2113,11 +2054,6 @@ export class GameUI {
     this.collectionCursorTab.style.filter = tab === 'cursor' ? 'none' : 'saturate(0.62)';
     this.collectionNoticeLabel.textContent = this.collectionNotice;
     if (tab === 'cursor') {
-      if (CHEAT_COSMETICS) {
-        const locked = CURSORS.filter((cursor) => !isCursorUnlocked(cursor)).map((cursor) => cursor.id);
-        const lockable = CURSORS.filter((cursor) => isCursorCheatOnly(cursor)).map((cursor) => cursor.id);
-        this._cheatAllRow(locked.length, () => this._cheatUnlockCursors(locked), lockable.length, () => this._cheatLockCursors(lockable));
-      }
       this._renderCursorCards();
       return;
     }
@@ -2127,15 +2063,6 @@ export class GameUI {
       ? item.category === 'trail'
       : Boolean(item.imageKey))
       && (!item.secret || this.collectionOwned?.[item.id]));
-    if (CHEAT_COSMETICS) {
-      // Counted over the whole tab: secret items the game still hides are
-      // included, so "Unlock all" reveals them too.
-      const tabItems = this.shopCatalog.filter((item) => (isTrailTab ? item.category === 'trail' : Boolean(item.imageKey)));
-      const isDefault = (item) => item.id === 'classicToast' || item.defaultTrail;
-      const locked = tabItems.filter((item) => !(isDefault(item) || this.collectionOwned?.[item.id])).map((item) => item.id);
-      const lockable = tabItems.filter((item) => !isDefault(item) && this.collectionOwned?.[item.id]).map((item) => item.id);
-      this._cheatAllRow(locked.length, () => this._cheatUnlockCosmetics(locked), lockable.length, () => this._cheatLockCosmetics(lockable));
-    }
 
     const rarities = [
       { id: 'common', name: 'Common', color: '#a7a7a7' },
@@ -2234,108 +2161,7 @@ export class GameUI {
     if (!button.disabled) button.onclick = () => this.onCollectionEquip?.(item.id);
     else button.style.opacity = equipped ? '0.72' : '0.55';
     card.appendChild(button);
-    if (CHEAT_COSMETICS && !owned) card.appendChild(this._cheatUnlockButton(() => this._cheatUnlockCosmetics([item.id])));
-    if (CHEAT_COSMETICS && owned && item.id !== 'classicToast' && !item.defaultTrail) {
-      card.appendChild(this._cheatLockButton(() => this._cheatLockCosmetics([item.id])));
-    }
     this.collectionGrid.appendChild(card);
-  }
-
-  // MOD: the "Unlock" button under a locked collection card.
-  _cheatUnlockButton(onClick) {
-    const unlock = this._actionButton('🔓 Unlock');
-    unlock.style.cssText += ' width:100%; margin-top:6px; background:#3c7a37; border-color:#9fe08a;';
-    unlock.onclick = onClick;
-    return unlock;
-  }
-
-  // MOD: the "Lock" button under an owned collection card.
-  _cheatLockButton(onClick) {
-    const lock = this._actionButton('🔒 Lock');
-    lock.style.cssText += ' width:100%; margin-top:6px; background:#8e3b26; border-color:#e08a6a;';
-    lock.onclick = onClick;
-    return lock;
-  }
-
-  // MOD: "Unlock all" / "Lock all" across the top of a collection tab, each
-  // only while there is something to do. Lock all asks first.
-  _cheatAllRow(lockedCount, onUnlock, lockableCount, onLock) {
-    if (!lockedCount && !lockableCount) return;
-    const row = document.createElement('div');
-    row.style.cssText = 'grid-column:1 / -1; display:flex; justify-content:center; gap:10px; flex-wrap:wrap;';
-    if (lockedCount) {
-      const unlockAll = this._actionButton(`🔓 Unlock all on this tab (${lockedCount})`);
-      unlockAll.style.cssText += ' background:#3c7a37; border-color:#9fe08a;';
-      unlockAll.onclick = onUnlock;
-      row.appendChild(unlockAll);
-    }
-    if (lockableCount) {
-      const lockAll = this._actionButton(`🔒 Lock all on this tab (${lockableCount})`);
-      lockAll.style.cssText += ' background:#8e3b26; border-color:#e08a6a;';
-      this._cheatConfirm(lockAll, 'Sure? Click again', onLock);
-      row.appendChild(lockAll);
-    }
-    this.collectionGrid.appendChild(row);
-  }
-
-  // MOD: takes skins / trails away again. One that is equipped is swapped for
-  // the classic toast / default trail first, through the game's own equip.
-  _cheatLockCosmetics(ids) {
-    const game = this.cheatGame;
-    if (!game?.shopOwned || typeof game._saveShopOwned !== 'function') {
-      this.collectionNotice = 'The lock button is not connected (community-levels.js missing?).';
-      this._renderCollectionItems();
-      return;
-    }
-    const removing = new Set(ids);
-    if (removing.has(game.selectedSkin)) this.onCollectionEquip?.('classicToast');
-    if (removing.has(game.selectedTrail)) {
-      const defaultTrail = this.shopCatalog.find((item) => item.defaultTrail);
-      if (defaultTrail) this.onCollectionEquip?.(defaultTrail.id);
-    }
-    for (const id of removing) {
-      if (id !== 'classicToast') delete game.shopOwned[id];
-    }
-    game._saveShopOwned();
-    this.collectionOwned = game.shopOwned;
-    if (game.selectedSkin) this.selectedSkin = game.selectedSkin;
-    if (game.selectedTrail) this.selectedTrail = game.selectedTrail;
-    const item = ids.length === 1 ? this.shopCatalog.find((entry) => entry.id === ids[0]) : null;
-    this.collectionNotice = item ? `${item.name} locked.` : `${ids.length} items locked.`;
-    this._renderCollectionItems();
-  }
-
-  // MOD: locks cursors that were unlocked by hand (podium places stay).
-  _cheatLockCursors(ids) {
-    lockCursorCheat(ids);
-    const cursor = ids.length === 1 ? CURSORS.find((entry) => entry.id === ids[0]) : null;
-    this.collectionNotice = cursor ? `${cursor.name} locked.` : `${ids.length} cursors locked.`;
-    this._renderCollectionItems();
-  }
-
-  // MOD: gives skins / trails the way game.js does when a pack or code grants
-  // them (shopOwned + _saveShopOwned → toast_toss_shop_owned).
-  _cheatUnlockCosmetics(ids) {
-    const game = this.cheatGame;
-    if (!game?.shopOwned || typeof game._saveShopOwned !== 'function') {
-      this.collectionNotice = 'The unlock button is not connected (community-levels.js missing?).';
-      this._renderCollectionItems();
-      return;
-    }
-    for (const id of ids) game.shopOwned[id] = true;
-    game._saveShopOwned();
-    this.collectionOwned = game.shopOwned;
-    const item = ids.length === 1 ? this.shopCatalog.find((entry) => entry.id === ids[0]) : null;
-    this.collectionNotice = item ? `${item.name} unlocked!` : `${ids.length} items unlocked!`;
-    this._renderCollectionItems();
-  }
-
-  // MOD: cursors unlocked by hand (podium-cursors.js unlockCursorCheat).
-  _cheatUnlockCursors(ids) {
-    unlockCursorCheat(ids);
-    const cursor = ids.length === 1 ? CURSORS.find((entry) => entry.id === ids[0]) : null;
-    this.collectionNotice = cursor ? `${cursor.name} unlocked!` : `${ids.length} cursors unlocked!`;
-    this._renderCollectionItems();
   }
 
   // Podium cursors (podium-cursors.js): held while the player has a 1st /
@@ -2396,8 +2222,6 @@ export class GameUI {
         };
       } else button.style.opacity = equipped ? '0.72' : '0.55';
       card.appendChild(button);
-      if (CHEAT_COSMETICS && !unlocked) card.appendChild(this._cheatUnlockButton(() => this._cheatUnlockCursors([cursor.id])));
-      if (CHEAT_COSMETICS && isCursorCheatOnly(cursor, podium)) card.appendChild(this._cheatLockButton(() => this._cheatLockCursors([cursor.id])));
       this.collectionGrid.appendChild(card);
     }
   }
@@ -2453,32 +2277,6 @@ export class GameUI {
     this.gridWrap = document.createElement('div');
     this.gridWrap.style.cssText = 'display:grid; grid-template-columns:repeat(5, minmax(64px, 116px)); gap:max(1vw, 10px); width:100%; justify-content:center; margin:0 auto; flex-shrink:0; padding-bottom:20px;';
     this.levelMenuScroll.appendChild(this.gridWrap);
-
-    if (CHEAT_UNLOCK) {
-      const unlockRow = document.createElement('div');
-      unlockRow.style.cssText = 'display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; margin:8px auto 0; flex-shrink:0; font-size:16px; color:#332014;';
-      const levelInput = document.createElement('input');
-      levelInput.type = 'number';
-      levelInput.min = '1';
-      levelInput.max = String(LEVELS.length);
-      levelInput.step = '1';
-      levelInput.placeholder = 'Level';
-      levelInput.setAttribute('aria-label', 'Unlock up to level');
-      levelInput.style.cssText = 'width:90px; min-height:44px; box-sizing:border-box; padding:6px 8px; border:2px solid #c8843c; border-radius:10px; background:#fff8e8; color:#332014; font:18px \'Lonos\',system-ui,sans-serif; text-align:center;';
-      const upToButton = this._actionButton('🔓 Unlock up to');
-      upToButton.onclick = () => this._cheatUnlockLevels(levelInput.value);
-      levelInput.onkeydown = (event) => { if (event.key === 'Enter') this._cheatUnlockLevels(levelInput.value); };
-      const allButton = this._actionButton('🔓 Unlock all');
-      allButton.onclick = () => this._cheatUnlockLevels(LEVELS.length);
-      this.levelUnlockNotice = document.createElement('div');
-      this.levelUnlockNotice.style.cssText = 'flex-basis:100%; text-align:center; min-height:18px; font-size:14px; color:#b56a1d;';
-      const resetButton = this._actionButton('🔒 Reset');
-      resetButton.title = 'Lock every level but Level 1 again (for the difficulty you are playing).';
-      resetButton.style.background = '#8e3b26';
-      this._cheatConfirm(resetButton, 'Sure? Click again', () => this._cheatResetLevels());
-      unlockRow.append(upToButton, levelInput, allButton, resetButton, this.levelUnlockNotice);
-      this.levelMenu.appendChild(unlockRow);
-    }
 
     this.levelMenuClose = this._actionButton('Back');
     this.levelMenuClose.style.cssText += ' display:block; width:150px; margin:8px auto 0; flex-shrink:0;';
@@ -2565,6 +2363,13 @@ export class GameUI {
       const privacy = fullRow(this._actionButton('Ad privacy choices'));
       privacy.onclick = () => showPrivacyOptions();
       general.appendChild(privacy);
+      // Where the ads stand (ads.js adStatusText), for checking a free
+      // install: Google's own error shows here when no ad comes.
+      const adStatus = document.createElement('div');
+      adStatus.style.cssText = 'width:100%; font:400 12px system-ui,sans-serif; color:#8a7560; text-align:center; overflow-wrap:anywhere;';
+      adStatus.textContent = adStatusText();
+      onAdStatus((text) => { adStatus.textContent = text; });
+      general.appendChild(adStatus);
     }
     // The developer level editor never ships: only `npm run dev` / localhost.
     if (IS_DEV) {
@@ -2875,8 +2680,14 @@ export class GameUI {
   _button(text, primary) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = text;
-    button.style.cssText = `flex:1; min-height:clamp(26px, 6vh, 44px); box-sizing:border-box; background:${primary ? '#c8843c' : '#5c3a21'}; color:#fff; border:2px solid ${primary ? '#ffcf7a' : '#8e5b34'}; border-radius:12px; padding:clamp(4px, 1.2vh, 12px) 0; font-family:'Lonos',system-ui,sans-serif; font-size:clamp(12px, 3vh, 20px); line-height:1.1; cursor:pointer; text-shadow:1px 1px 0 #000;`;
+    button.style.cssText = `flex:1; min-height:clamp(26px, 6vh, 44px); box-sizing:border-box; color:#fff; border:2px solid; border-radius:12px; padding:clamp(4px, 1.2vh, 12px) 0; font-family:'Lonos',system-ui,sans-serif; font-size:clamp(12px, 3vh, 20px); line-height:1.1; cursor:pointer; text-shadow:1px 1px 0 #000;`;
+    this._paintButton(button, primary);
     return button;
+  }
+
+  _paintButton(button, primary) {
+    button.style.backgroundColor = primary ? '#c8843c' : '#5c3a21';
+    button.style.borderColor = primary ? '#ffcf7a' : '#8e5b34';
   }
 
   _actionButton(text) {
@@ -2900,7 +2711,9 @@ export class GameUI {
       queued = false;
       const host = panel.parentElement;
       if (!host || panel.offsetParent === null) return; // hidden
-      // Measure the natural height at full size, then fit.
+      // Measure the natural height at full size, then fit. Lifting the cap
+      // drops a scrolled body back to the top, so its place is kept.
+      const scrolled = [...panel.children].filter((child) => child.scrollTop > 0).map((child) => [child, child.scrollTop]);
       panel.style.zoom = '1';
       panel.style.maxHeight = 'none';
       const needed = panel.offsetHeight;
@@ -2911,6 +2724,7 @@ export class GameUI {
       panel.style.zoom = rounded < 1 ? String(rounded) : '';
       // Lengths inside a zoomed element are scaled too, so the cap is divided.
       panel.style.maxHeight = `${room / rounded}px`;
+      for (const [child, top] of scrolled) child.scrollTop = top;
     };
     const queue = () => {
       if (queued) return;
@@ -3084,154 +2898,6 @@ export class GameUI {
 
   hideShop() { if (this.shopOverlay) this.shopOverlay.style.display = 'none'; }
 
-  // MOD: the game object for the cheat buttons (called by community-levels.js).
-  attachCheats(game) {
-    this.cheatGame = game;
-  }
-
-  // MOD: "+ Crumbs" in the shop. Goes through the game's own _addCrumbs, so
-  // the balance is saved like any other reward.
-  _cheatAddCrumbs(value) {
-    const game = this.cheatGame;
-    if (!game || typeof game._addCrumbs !== 'function') {
-      this.shopNotice.textContent = 'The crumbs button is not connected (community-levels.js missing?).';
-      return;
-    }
-    const amount = Math.floor(Number(value));
-    if (!Number.isFinite(amount) || amount < 1) {
-      this.shopNotice.textContent = 'Enter a number of crumbs.';
-      return;
-    }
-    const added = Math.min(amount, CHEAT_CRUMBS_MAX);
-    game._addCrumbs(added);
-    this.shopBalance.textContent = `Crumbs: ${this._formatCurrency(game.crumbs)}`;
-    this.shopNotice.textContent = `+${this._formatCurrency(added)} crumbs`;
-  }
-
-  // MOD: unlocks Super Hard through the game's own _unlockSuperHard (the same
-  // call as beating the story on Hard), without its announcement, then shows
-  // the difficulty picker again with Super Hard open.
-  _cheatUnlockSuperHard() {
-    const game = this.cheatGame;
-    if (!game) return;
-    if (typeof game._unlockSuperHard === 'function') game._unlockSuperHard(false);
-    game.superHardUnlocked = true;
-    try {
-      localStorage.setItem('toast_toss_super_hard_unlocked', 'true');
-    } catch { /* kept for this session */ }
-    const options = this.difficultyPickerOptions;
-    if (options) this.showDifficultyPicker({ ...options, superHardUnlocked: true });
-  }
-
-  // MOD: first click asks, a second click within a few seconds runs the action.
-  _cheatConfirm(button, question, action) {
-    const label = button.textContent;
-    let timer = null;
-    button.onclick = (event) => {
-      event.stopPropagation();
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-        button.textContent = label;
-        action();
-        return;
-      }
-      button.textContent = question;
-      timer = setTimeout(() => {
-        timer = null;
-        button.textContent = label;
-      }, 3500);
-    };
-  }
-
-  // MOD: crumbs back to 0, saved the way game.js saves them.
-  _cheatResetCrumbs() {
-    const game = this.cheatGame;
-    if (!game) {
-      this.shopNotice.textContent = 'The crumbs button is not connected (community-levels.js missing?).';
-      return;
-    }
-    game.crumbs = 0;
-    try {
-      localStorage.setItem('toast_toss_crumbs', '0');
-    } catch { /* kept for this session */ }
-    this.setCurrency(0);
-    this.shopBalance.textContent = `Crumbs: ${this._formatCurrency(0)}`;
-    this.shopNotice.textContent = 'Crumbs reset to 0.';
-  }
-
-  // MOD: locks every story level but Level 1 again, for the difficulty being
-  // played. Cleared levels and best times stay; they don't unlock anything.
-  _cheatResetLevels() {
-    const say = (text) => { if (this.levelUnlockNotice) this.levelUnlockNotice.textContent = text; };
-    const game = this.cheatGame;
-    if (!game || typeof game._showLevelSelect !== 'function') {
-      say('The unlock button is not connected (community-levels.js missing?).');
-      return;
-    }
-    const superHard = typeof game._isSuperHardStory === 'function' && game._isSuperHardStory();
-    game[superHard ? 'superHardMaxLevel' : 'maxUnlockedLevel'] = 0;
-    try {
-      localStorage.setItem(superHard ? 'toast_toss_super_hard_level' : 'toast_toss_unlocked', '0');
-    } catch { /* kept for this session */ }
-    game._showLevelSelect();
-    say(`${superHard ? 'Super Hard' : 'Hard'}: only Level 1 is open now.`);
-  }
-
-  // MOD: locks Super Hard again and switches the story back to Hard. game.js
-  // unlocks Super Hard on every start when Level 100 counts as cleared, so
-  // that clear is taken off the list too (its best time stays).
-  _cheatLockSuperHard() {
-    const game = this.cheatGame;
-    if (!game) return;
-    game.superHardUnlocked = false;
-    game.storyDifficulty = 'hard';
-    const lastLevelKey = `level_${LEVELS.length - 1}`;
-    if (game.completedLevels instanceof Set) game.completedLevels.delete(lastLevelKey);
-    try {
-      localStorage.setItem('toast_toss_super_hard_unlocked', 'false');
-      localStorage.setItem('toast_toss_story_difficulty', 'hard');
-      const completed = JSON.parse(localStorage.getItem('toast_toss_completed_levels') || '[]');
-      if (Array.isArray(completed)) {
-        localStorage.setItem('toast_toss_completed_levels', JSON.stringify(completed.filter((key) => String(key) !== lastLevelKey)));
-      }
-    } catch { /* kept for this session */ }
-    const options = this.difficultyPickerOptions;
-    if (options) this.showDifficultyPicker({ ...options, superHardUnlocked: false });
-  }
-
-  // MOD: opens story levels 1..number for the current difficulty. Only ever
-  // raises the progress, stored in the same keys game.js uses
-  // (toast_toss_unlocked for Hard, toast_toss_super_hard_level for Super Hard).
-  _cheatUnlockLevels(number) {
-    const say = (text) => { if (this.levelUnlockNotice) this.levelUnlockNotice.textContent = text; };
-    const game = this.cheatGame;
-    if (!game || typeof game._showLevelSelect !== 'function') {
-      say('The unlock button is not connected (community-levels.js missing?).');
-      return;
-    }
-    const level = Math.floor(Number(number));
-    if (!Number.isFinite(level) || level < 1) {
-      say(`Enter a level from 1 to ${LEVELS.length}.`);
-      return;
-    }
-    const target = Math.min(level, LEVELS.length) - 1;
-    const superHard = typeof game._isSuperHardStory === 'function' && game._isSuperHardStory();
-    const field = superHard ? 'superHardMaxLevel' : 'maxUnlockedLevel';
-    const key = superHard ? 'toast_toss_super_hard_level' : 'toast_toss_unlocked';
-    const current = Number(game[field]) || 0;
-    if (target <= current) {
-      say(`Levels up to ${current + 1} are already open.`);
-      return;
-    }
-    game[field] = target;
-    try {
-      localStorage.setItem(key, String(target));
-    } catch { /* the game saves it again with the next cleared level */ }
-    game._showLevelSelect();
-    say(`${superHard ? 'Super Hard' : 'Hard'}: levels 1–${target + 1} unlocked.`);
-  }
-
   // cleared(i): whether level i has been beaten; those tiles get a 🏆 corner
   // button that calls onBoard(i) to open the level's leaderboard.
   showLevelSelect(maxUnlockedLevel, { cleared = null, onBoard = null } = {}) {
@@ -3239,7 +2905,6 @@ export class GameUI {
     this._setHudVisible(false);
     this.hideTutorialNotes();
     this.levelMenuWrap.style.display = 'flex';
-    if (this.levelUnlockNotice) this.levelUnlockNotice.textContent = '';
     this.gridWrap.innerHTML = '';
     for (let i = 0; i < LEVELS.length; i++) {
       const locked = i > maxUnlockedLevel;
@@ -3507,6 +3172,11 @@ export class GameUI {
     this.hudSwapped = endless;
     this.winContinueBtn.textContent = custom ? 'Back' : 'Next';
     this.winContinueBtn.style.display = endless ? 'none' : '';
+    // With a next level to go to, Next is the only light button: new players
+    // clicked an equally light Retry and replayed the level by mistake.
+    const hasNext = !custom && !endless;
+    this._paintButton(this.winRetryBtn, !hasNext);
+    this._paintButton(this.winLeaderboardBtn, !hasNext);
     this.winLeaderboardBtn.style.display = custom && !hasLeaderboard ? 'none' : '';
     this.winMenuBtn.style.display = custom || endless ? 'none' : '';
     if (this.settingsLevelSelectBtn) {

@@ -1,6 +1,6 @@
 # Developer Tools
 
-**Version 1.0.2** · für / for Toast Flipper **1.0.3.1** · von / by Mano-Craft · empfohlen / recommended: **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
+**Version 1.1.0** · für / for Toast Flipper **1.0.4** · von / by Mano-Craft · braucht / needs **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
 
 **[Deutsch](#deutsch) · [English](#english)**
 
@@ -10,18 +10,15 @@
 
 Developer Tools bringt Cheat-Knöpfe, den Dev Level Builder des Spiels und Übersetzungen für alles davon.
 
-### Mano-Loader: empfohlen, aber kein Muss
-Die Mod läuft auch ohne **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**. Mit ihm hast du aber diese Vorteile:
+### Braucht Mano-Loader
+Developer Tools geht nur mit **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**. Die Cheats, die Knöpfe **Mods** / **Texture Packs**, der Online-Hinweis und die Übersetzungen sind ein **Mod-Script** (`src\mod-scripts\developer-tools.js`), das nur Mano-Loader ins Spiel lädt. Ohne Mano-Loader gibt es sie gar nicht. Läuft das Spiel online, bleiben die Cheats, der Dev Level Builder und das Boss-Freischalten aus, und im Hauptmenü steht ein Hinweis. So landen Cheats nicht in deinem normalen Spielstand oder in deinem Krümelkonto auf dem Server.
+
+Mit Mano-Loader:
 - Mod mit einem Klick an- und ausschalten, die Originaldateien kommen automatisch zurück.
 - Eigener Spielstand für Mods: dein normaler Spielstand und Steam Cloud bleiben unberührt.
-- Das Spiel läuft offline, solange die Mod an ist. Cheats landen so nicht in Bestenlisten oder Erfolgen.
+- Das Spiel läuft offline, solange die Mod an ist. Cheats landen so nicht in Bestenlisten, Erfolgen oder auf dem Server.
 - Updates der Mod direkt im Mods-Menü.
 - Gebaute Level lassen sich in Mods speichern.
-
-**Ohne Mano-Loader geht Folgendes nicht:**
-- Die Knöpfe **Mods** und **Texture Packs** im Hauptmenü.
-- Level in eine Mod speichern (Dev Level Builder und „Story-Level ersetzen“).
-- Das Spiel ist nicht offline und benutzt deinen normalen Spielstand. Cheats wirken also auf deinen echten Spielstand und laufen mit Steam (Cloud, Erfolge, Bestenlisten).
 
 ### Installieren mit Mano-Loader
 1. Mano-Loader muss installiert sein.
@@ -30,16 +27,7 @@ Die Mod läuft auch ohne **[Mano-Loader](https://github.com/Mano-Craft/Mano-Load
 
 Bei einem Update von Hand: Mod zuerst im Mods-Menü **ausschalten**, dann die neue ZIP entpacken, dann wieder einschalten. Hat die Mod einen Update-Button im Mods-Menü, geht das von allein.
 
-### Installieren ohne Mano-Loader
-1. **Sichere vorher deinen Spielstand.** Ohne Mano-Loader verändern die Cheats deinen normalen Spielstand.
-2. Entpacke die ZIP an einen beliebigen Ort, zum Beispiel auf den Desktop.
-3. Öffne den Spielordner von Toast Flipper (`steamapps\common\Toast Flipper`) und darin `resources\app`.
-4. Kopiere den Ordner `src` aus `mods\Developer Tools` in `resources\app` und lass die vorhandenen Dateien **ersetzen**. Die Dateien `mod.json`, `icon.png`, `README.md` und `CHANGELOG.md` kopierst du nicht mit.
-5. Spiel starten. Die Cheat-Knöpfe und der Dev Level Builder sind jetzt da.
-
-**Wieder entfernen:** In Steam mit Rechtsklick auf Toast Flipper → **Eigenschaften** → **Installierte Dateien** → **Dateien auf Fehler überprüfen**. Steam holt die Originaldateien zurück.
-
-Ein Spiel-Update überschreibt die Mod-Dateien. Passt die Mod nicht zur neuen Spielversion, kann das Spiel Fehler haben. Dann die Dateien wie oben überprüfen lassen und auf eine passende Version der Mod warten.
+Ein Spiel-Update kann dazu führen, dass die Mod nicht mehr zur Spielversion passt. Dann zeigt das Mods-Menü einen Hinweis. Warte in dem Fall auf eine passende Version der Mod.
 
 ### Was die Mod kann
 **Cheats**
@@ -69,15 +57,17 @@ Ein Spiel-Update überschreibt die Mod-Dateien. Passt die Mod nicht zur neuen Sp
 
 **Community Levels**
 - Der Knopf **Community Levels** ist wie im Spiel da. Er zeigt die Level, die du im Level Builder lokal veröffentlicht hast.
-- Ist in Mano-Loader der Schalter **Community-Level offline** an, zeigt er die echten Community-Level vom Server. Du kannst sie ansehen und spielen, Ersteller-Profile ansehen und den Challenge Run spielen. Zeiten, Likes, Melden, Veröffentlichen und Krümel-Belohnungen gibt es dabei nicht.
+- Ist in Mano-Loader der Schalter **Community-Level offline** an, zeigt er die echten Community-Level vom Server. Du kannst sie ansehen und spielen, Ersteller-Profile ansehen, Spieler suchen und den Challenge Run spielen. Zeiten, Likes, Melden, Veröffentlichen und Krümel-Belohnungen gibt es dabei nicht.
+- **Mein Profil:** Bild, Lieblingstoast und Titel kannst du einstellen. Titel kaufst du mit den Krümeln dieses Spielstands, dein Profil wird nicht an den Server gesendet. **Spieler suchen** gibt es nur mit dem Schalter.
 - Der **Challenge Run** läuft offline über Mano-Loader lokal auf deinem PC: Leben, Ergebnisse und Highscores werden nicht gesendet. Mit dem Schalter kommen die Level vom Server, sonst aus deinen lokal veröffentlichten Leveln.
 
 **Sonstiges**
-- Alle neuen Texte sind übersetzt (Deutsch, Französisch, Italienisch, Spanisch, Chinesisch, Japanisch, Koreanisch, Portugiesisch).
+- Alle neuen Texte sind übersetzt (Deutsch, Französisch, Italienisch, Spanisch, Chinesisch, Japanisch, Koreanisch, Portugiesisch), auch im Mods-Fenster.
+- In der Danksagung (Special Thanks) stehen die Modder des Spiels.
 - Solange die Mod an ist, läuft das Spiel **offline** (nach einem Neustart).
 
 ### Ausschalten
-Mit Mano-Loader: im Mods-Menü (**M**) ausschalten und das Spiel neu starten. Alle Originaldateien kommen zurück. Ohne Mano-Loader: siehe „Wieder entfernen“ oben.
+Im Mods-Menü (**M**) ausschalten und das Spiel neu starten. Alle Originaldateien kommen zurück.
 
 ---
 
@@ -85,18 +75,15 @@ Mit Mano-Loader: im Mods-Menü (**M**) ausschalten und das Spiel neu starten. Al
 
 Developer Tools adds cheat buttons, the game's Dev Level Builder and translations for all of it.
 
-### Mano-Loader: recommended, not required
-The mod also works without **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**. With it you get these advantages:
+### Needs Mano-Loader
+Developer Tools only works with **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**. The cheats, the **Mods** / **Texture Packs** buttons, the online note and the translations are a **mod script** (`src\mod-scripts\developer-tools.js`) that only Mano-Loader loads into the game. Without Mano-Loader they don't exist at all. While the game runs online, the cheats, the Dev Level Builder and the boss unlocking stay off, and the main menu shows a note. This way cheats stay out of your normal save and your crumb account on the server.
+
+With Mano-Loader:
 - Turn the mod on and off with one click; the original files come back automatically.
 - A separate save for mods: your normal save and Steam Cloud are not touched.
-- The game runs offline while the mod is on, so cheats don't end up on leaderboards or in achievements.
+- The game runs offline while the mod is on, so cheats don't end up on leaderboards, in achievements or on the server.
 - Mod updates right in the mods menu.
 - Levels you build can be saved into mods.
-
-**Without Mano-Loader these don't work:**
-- The **Mods** and **Texture Packs** buttons in the main menu.
-- Saving levels into a mod (Dev Level Builder and "Replace story level").
-- The game is not offline and uses your normal save. Cheats therefore change your real save and run with Steam (Cloud, achievements, leaderboards).
 
 ### Install with Mano-Loader
 1. Mano-Loader has to be installed.
@@ -105,16 +92,7 @@ The mod also works without **[Mano-Loader](https://github.com/Mano-Craft/Mano-Lo
 
 Updating by hand: first turn the mod **off** in the mods menu, then extract the new zip, then turn it on again. If the mods menu shows an update button for the mod, this happens by itself.
 
-### Install without Mano-Loader
-1. **Back up your save first.** Without Mano-Loader, the cheats change your normal save.
-2. Extract the zip anywhere, for example to the desktop.
-3. Open the Toast Flipper game folder (`steamapps\common\Toast Flipper`) and in it `resources\app`.
-4. Copy the `src` folder from `mods\Developer Tools` into `resources\app` and let it **replace** the existing files. Don't copy `mod.json`, `icon.png`, `README.md` and `CHANGELOG.md`.
-5. Start the game. The cheat buttons and the Dev Level Builder are there now.
-
-**Remove it again:** in Steam, right-click Toast Flipper → **Properties** → **Installed Files** → **Verify integrity of game files**. Steam puts the original files back.
-
-A game update overwrites the mod's files. If the mod doesn't fit the new game version, the game can have errors. Then verify the files as above and wait for a matching version of the mod.
+A game update can make the mod no longer fit the game version. The mods menu then shows a note. In that case, wait for a matching version of the mod.
 
 ### Features
 **Cheats**
@@ -144,12 +122,14 @@ A game update overwrites the mod's files. If the mod doesn't fit the new game ve
 
 **Community Levels**
 - The **Community Levels** button is there like in the game. It shows the levels you published locally in the Level Builder.
-- With the **Community levels offline** switch on in Mano-Loader, it shows the real community levels from the server. You can look at them, play them, view creator profiles and play the Challenge Run. There are no times, likes, reports, publishing or crumb rewards.
+- With the **Community levels offline** switch on in Mano-Loader, it shows the real community levels from the server. You can look at them, play them, view creator profiles, search for players and play the Challenge Run. There are no times, likes, reports, publishing or crumb rewards.
+- **My profile:** you can set a picture, favourite toast and title. Titles are bought with this save's crumbs, and your profile is not sent to the server. **Find players** is only there with the switch.
 - The **Challenge Run** runs locally on your PC through Mano-Loader while offline: lives, results and highscores are not sent. With the switch the levels come from the server, otherwise from your locally published levels.
 
 **Other**
-- All new texts are translated (German, French, Italian, Spanish, Chinese, Japanese, Korean, Portuguese).
+- All new texts are translated (German, French, Italian, Spanish, Chinese, Japanese, Korean, Portuguese), in the mods window too.
+- The Special Thanks list the modders of the game.
 - While the mod is on, the game runs **offline** (after a restart).
 
 ### Turn it off
-With Mano-Loader: turn it off in the mods menu (**M**) and restart the game. All original files come back. Without Mano-Loader: see "Remove it again" above.
+Turn it off in the mods menu (**M**) and restart the game. All original files come back.

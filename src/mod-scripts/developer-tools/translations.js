@@ -1,11 +1,12 @@
-// MOD: translations for everything the mod added (cheat buttons, Level
-// Builder export/import and story replacing, Mods / Texture Packs and the mods
-// window). i18n.js merges these into its own tables at startup; an English
-// line the game already translates keeps the game's translation.
-// Same order as i18n.js: English -> [fr, it, de, es, zh, ja, ko, pt].
+// Developer Tools: translations for everything the mod adds (cheat buttons,
+// Mods / Texture Packs, the offline notice, the Level Builder additions and
+// the mods window). Used by ../developer-tools.js, which translates these
+// lines on the page itself; a line the game already translates keeps the
+// game's translation.
+// Same order as the game's i18n.js: English -> [fr, it, de, es, zh, ja, ko, pt].
 
 export const MOD_RAW = {
-  // ---- Shop (game-ui.js) ----
+  // ---- Shop (developer-tools.js) ----
   '+ Crumbs': ['+ Miettes', '+ Briciole', '+ Krümel', '+ Migas', '+ 面包屑', '+ クラム', '+ 부스러기', '+ Migalhas'],
   'Reset crumbs': ['Remettre les miettes à zéro', 'Azzera briciole', 'Krümel zurücksetzen', 'Reiniciar migas', '重置面包屑', 'クラムをリセット', '부스러기 초기화', 'Zerar migalhas'],
   'Crumbs to add': ['Miettes à ajouter', 'Briciole da aggiungere', 'Krümel hinzufügen', 'Migas para añadir', '要添加的面包屑', '追加するクラム', '추가할 부스러기', 'Migalhas a adicionar'],
@@ -19,7 +20,7 @@ export const MOD_RAW = {
   '2. Contributors to the game': ['2. Contributeurs au jeu', '2. Chi ha contribuito al gioco', '2. Mitwirkende am Spiel', '2. Colaboradores del juego', '2. 游戏贡献者', '2. ゲームの協力者', '2. 게임 기여자', '2. Colaboradores do jogo'],
   '3. Other Helpers': ['3. Autres aides', '3. Altri aiutanti', '3. Weitere Helfer', '3. Otros ayudantes', '3. 其他帮手', '3. その他の協力者', '3. 그 밖의 도움을 주신 분', '3. Outros ajudantes'],
   '4. Donators / Subs': ['4. Donateurs / Abonnés', '4. Donatori / Abbonati', '4. Spender / Subs', '4. Donantes / Suscriptores', '4. 捐助者 / 订阅者', '4. 寄付 / サブスク', '4. 후원자 / 구독자', '4. Doadores / Inscritos'],
-  // ---- Level select, difficulty (game-ui.js) ----
+  // ---- Level select, difficulty (developer-tools.js) ----
   'Unlock up to level': ['Débloquer jusqu’au niveau', 'Sblocca fino al livello', 'Freischalten bis Level', 'Desbloquear hasta el nivel', '解锁至关卡', 'このレベルまで解放', '이 레벨까지 해금', 'Desbloquear até a fase'],
   '🔓 Unlock up to': ['🔓 Débloquer jusqu’au', '🔓 Sblocca fino al', '🔓 Freischalten bis', '🔓 Desbloquear hasta', '🔓 解锁至', '🔓 ここまで解放', '🔓 여기까지 해금', '🔓 Desbloquear até'],
   '🔓 Unlock all': ['🔓 Tout débloquer', '🔓 Sblocca tutto', '🔓 Alle freischalten', '🔓 Desbloquear todo', '🔓 全部解锁', '🔓 すべて解放', '🔓 모두 해금', '🔓 Desbloquear tudo'],
@@ -28,11 +29,11 @@ export const MOD_RAW = {
   'The unlock button is not connected (community-levels.js missing?).': ['Le bouton de déblocage n’est pas connecté (community-levels.js manquant ?).', 'Il pulsante di sblocco non è collegato (manca community-levels.js?).', 'Der Freischalt-Knopf ist nicht verbunden (fehlt community-levels.js?).', 'El botón de desbloqueo no está conectado (¿falta community-levels.js?).', '解锁按钮未连接（缺少 community-levels.js？）。', '解放ボタンが接続されていません（community-levels.js がない？）。', '해금 버튼이 연결되지 않았어요 (community-levels.js 없음?).', 'O botão de desbloqueio não está conectado (falta community-levels.js?).'],
   '🔓 Unlock Super Hard': ['🔓 Débloquer Super difficile', '🔓 Sblocca Super difficile', '🔓 Super schwer freischalten', '🔓 Desbloquear Súper difícil', '🔓 解锁超级困难', '🔓 スーパーハードを解放', '🔓 슈퍼 하드 해금', '🔓 Desbloquear Super difícil'],
   '🔒 Lock Super Hard': ['🔒 Verrouiller Super difficile', '🔒 Blocca Super difficile', '🔒 Super schwer sperren', '🔒 Bloquear Súper difícil', '🔒 锁定超级困难', '🔒 スーパーハードをロック', '🔒 슈퍼 하드 잠금', '🔒 Bloquear Super difícil'],
-  // ---- Collection (game-ui.js) ----
+  // ---- Collection (developer-tools.js) ----
   '🔓 Unlock': ['🔓 Débloquer', '🔓 Sblocca', '🔓 Freischalten', '🔓 Desbloquear', '🔓 解锁', '🔓 解放', '🔓 해금', '🔓 Desbloquear'],
   '🔒 Lock': ['🔒 Verrouiller', '🔒 Blocca', '🔒 Sperren', '🔒 Bloquear', '🔒 锁定', '🔒 ロック', '🔒 잠금', '🔒 Bloquear'],
   'The lock button is not connected (community-levels.js missing?).': ['Le bouton de verrouillage n’est pas connecté (community-levels.js manquant ?).', 'Il pulsante di blocco non è collegato (manca community-levels.js?).', 'Der Sperren-Knopf ist nicht verbunden (fehlt community-levels.js?).', 'El botón de bloqueo no está conectado (¿falta community-levels.js?).', '锁定按钮未连接（缺少 community-levels.js？）。', 'ロックボタンが接続されていません（community-levels.js がない？）。', '잠금 버튼이 연결되지 않았어요 (community-levels.js 없음?).', 'O botão de bloqueio não está conectado (falta community-levels.js?).'],
-  // ---- Main menu (game-ui.js) and mods window (mods-ui.js) ----
+  // ---- Main menu (developer-tools.js) and mods window (mods-ui.js) ----
   'Mods': ['Mods', 'Mod', 'Mods', 'Mods', '模组', 'MOD', '모드', 'Mods'],
   'Texture Packs': ['Packs de textures', 'Pacchetti texture', 'Texturpakete', 'Paquetes de texturas', '材质包', 'テクスチャパック', '텍스처 팩', 'Pacotes de texturas'],
   'Open folder': ['Ouvrir le dossier', 'Apri cartella', 'Ordner öffnen', 'Abrir carpeta', '打开文件夹', 'フォルダーを開く', '폴더 열기', 'Abrir pasta'],
@@ -169,12 +170,14 @@ export const MOD_RAW = {
   'Only in the editor for now. Pick a mod to keep the level in the game.': ['Pour l’instant seulement dans l’éditeur. Choisissez un mod pour garder le niveau dans le jeu.', 'Per ora solo nell’editor. Scegli una mod per tenere il livello nel gioco.', 'Vorerst nur im Editor. Wähle eine Mod, damit das Level im Spiel bleibt.', 'Por ahora solo en el editor. Elige un mod para conservar el nivel en el juego.', '目前仅在编辑器中。选择一个模组才能把关卡保留在游戏中。', '今はエディター内だけです。ゲームに残すには MOD を選んでください。', '지금은 에디터에서만 쓰여요. 게임에 남기려면 모드를 고르세요.', 'Por enquanto só no editor. Escolha um mod para manter a fase no jogo.'],
   'Click to unlock this boss (only in the builder)': ['Cliquez pour débloquer ce boss (seulement dans l’éditeur)', 'Clicca per sbloccare questo boss (solo nell’editor)', 'Klicken, um diesen Boss freizuschalten (nur im Editor)', 'Haz clic para desbloquear este jefe (solo en el editor)', '点击解锁这个首领（仅在编辑器中）', 'クリックでこのボスを解放（エディター内のみ）', '클릭해서 이 보스를 해금 (에디터에서만)', 'Clique para desbloquear este chefe (só no editor)'],
   'Boss unlocked in the builder.': ['Boss débloqué dans l’éditeur.', 'Boss sbloccato nell’editor.', 'Boss im Editor freigeschaltet.', 'Jefe desbloqueado en el editor.', '首领已在编辑器中解锁。', 'エディターでボスを解放しました。', '에디터에서 보스를 해금했어요.', 'Chefe desbloqueado no editor.'],
+  // ---- Developer Tools online (developer-tools.js) ----
+  'Developer Tools only works offline. Its cheats are off.': ['Developer Tools ne fonctionne que hors ligne. Ses triches sont désactivées.', 'Developer Tools funziona solo offline. I suoi trucchi sono disattivati.', 'Developer Tools geht nur offline. Die Cheats sind aus.', 'Developer Tools solo funciona sin conexión. Sus trucos están desactivados.', 'Developer Tools 只能离线使用。作弊功能已关闭。', 'Developer Tools はオフラインでのみ動作します。チートはオフです。', 'Developer Tools는 오프라인에서만 작동해요. 치트가 꺼져 있어요.', 'O Developer Tools só funciona offline. As trapaças estão desligadas.'],
 };
 
 // [pattern, [fr, it, de, es, zh, ja, ko, pt]]: {1}, {2} … are the captured
-// parts as they are, {1t} the part translated (see fill() in i18n.js).
+// parts as they are, {1t} the part translated (see fill() in developer-tools.js).
 export const MOD_PATTERNS = [
-  // ---- Shop, level select, collection (game-ui.js) ----
+  // ---- Shop, level select, collection (developer-tools.js) ----
   [/^\+(.+) crumbs$/, ['+{1} miettes', '+{1} briciole', '+{1} Krümel', '+{1} migas', '+{1} 面包屑', '+{1} クラム', '+{1} 부스러기', '+{1} migalhas']],
   [/^Enter a level from 1 to (\d+)\.$/, ['Entrez un niveau de 1 à {1}.', 'Inserisci un livello da 1 a {1}.', 'Gib ein Level von 1 bis {1} ein.', 'Introduce un nivel del 1 al {1}.', '请输入 1 到 {1} 之间的关卡。', '1〜{1} のレベルを入力してください。', '1부터 {1}까지의 레벨을 입력하세요.', 'Digite uma fase de 1 a {1}.']],
   [/^Levels up to (\d+) are already open\.$/, ['Les niveaux jusqu’au {1} sont déjà ouverts.', 'I livelli fino al {1} sono già aperti.', 'Level bis {1} sind schon offen.', 'Los niveles hasta el {1} ya están abiertos.', '关卡 {1} 及之前已开放。', 'レベル {1} まではすでに解放済みです。', '레벨 {1}까지 이미 열려 있어요.', 'As fases até a {1} já estão abertas.']],

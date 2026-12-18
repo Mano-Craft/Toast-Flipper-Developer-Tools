@@ -1,4 +1,5 @@
 import { formatTime as formatRunTime } from './time-format.js';
+import { walletActive, refreshWallet } from './wallet-client.js';
 import { CommunityEditor, newCommunityLevel, toCommunityLevel } from './community-editor.js';
 import { BOSS_CHOICES, DIFFICULTIES, FREE_SLOTS, LEVEL_TAGS, levelDifficulty, packedTags } from './community-rules.js';
 import { ChallengeRun } from './challenge-run.js';
@@ -9,9 +10,12 @@ import { encodeGhost } from './ghost-code.js';
 import { ONLINE_SERVER_URL } from './online-leaderboard-config.js';
 import { getIdentity } from './identity.js';
 import { refreshPodium } from './podium-cursors.js';
+import { TITLES, TITLE_COLORS, titleById } from './profile-titles.js';
+import { buyTitle, localProfile, ownedSkins, ownedTitles, pushProfile, setProfileChoice } from './player-profile.js';
 import { COMMUNITY_RANK_SCALE, COMMUNITY_REWARDS, claimOnce, claimRankReward, isClaimed } from './rewards.js';
 import { ORIGINAL_LEVELS, applyStoryOverrides, canReplaceStoryLevel, storyLevelFromPacked } from './levels.js';
 import { t } from './i18n.js';
+import { DEV_TOOLS_ALLOWED } from './mano-loader-check.js';
 import { addStoryOverride, clearLegacyOverrides, getStoryOverrides, readLegacyOverrides } from './story-overrides.js';
 
 // Multiplayer → Level Builder and Community Levels.
@@ -124,6 +128,21 @@ const NEW_MOD_VALUE = '.new'; // no mod folder starts with a dot
 const LEVEL_FILE_EXTENSION = '.tf1';
 const MAX_LEVEL_FILE_BYTES = 1024 * 1024;
 
+// MOD (Developer Tools): a title bought with this save's crumbs, never through
+// the server wallet (POST /wallet/buy stays blocked offline). The same keys as
+// player-profile.js. → '' or why it didn't work.
+function buyTitleLocally(game, id) {
+  const title = titleById(id);
+  if (!title) return 'This title does not exist.';
+  const owned = ownedTitles();
+  if (owned.has(id)) return '';
+  if (!game._spendCrumbs(title.price)) return `You need ${title.price.toLocaleString('en-US')} crumbs for this title.`;
+  owned.add(id);
+  localStorage.setItem('toast_toss_titles', JSON.stringify(TITLES.filter((entry) => owned.has(entry.id)).map((entry) => entry.id)));
+  setProfileChoice({ title: id });
+  return '';
+}
+
 // Bosses unlocked with the lock in the Community Level Builder (_hookBossLock).
 const EDITOR_BOSSES_KEY = 'toast_toss_dev_editor_bosses';
 function editorBosses() {
@@ -165,7 +184,8 @@ const FILTERS = [
   ['records', 'Records', [['', 'Any level'], ['mine', 'My records']]], // asked from /levels/records instead
 ];
 const NO_FILTERS = Object.freeze(Object.fromEntries(FILTERS.map(([key]) => [key, ''])));
-const SORTS = [['new', 'Newest'], ['top', 'Most liked'], ['plays', 'Most played'], ['random', 'Random']];
+// 'players' lists players whose name starts with the search instead of levels.
+const SORTS = [['new', 'Newest'], ['top', 'Most liked'], ['plays', 'Most played'], ['random', 'Random'], ['players', 'Players']];
 const RANDOM_PAGES = 10;
 
 // "Super Hard · Boss arena" for a level's LEVEL_TAGS bits.
@@ -237,8 +257,6 @@ export class CommunityLevels {
   constructor(game) {
     this.game = game;
     this.ui = game.gameUI;
-    // MOD: hands the game to the shop's "+ Crumbs" button (game-ui.js).
-    this.ui.attachCheats?.(game);
     // MOD: the Multiplayer menu gets a "Dev Level Builder" button.
     this._hookMultiplayerMenu();
     // MOD: replaced story levels from older versions become mods.
@@ -267,7 +285,7 @@ export class CommunityLevels {
     this._buildOverlay();
     this.challenge = new ChallengeRun(this);
     // MOD: offline, Mano-Loader runs the Challenge Run on this device.
-    this._hookBossLock();
+    if (DEV_TOOLS_ALLOWED) this._hookBossLock();
   }
 
   openChallenge() { this.challenge.open(); }
@@ -530,6 +548,8 @@ export class CommunityLevels {
     if (this.game.crumbs < nextPrice) throw new Error(`Slot ${slots + 1} costs ${nextPrice} crumbs.`);
     await serverPost('/levels/buy-slot', { slot: slots + 1 });
     this.game._spendCrumbs(nextPrice);
+    // A server wallet paid on the server: show its new balance.
+    if (walletActive()) await refreshWallet();
     await this._refreshPublished();
     return `Slot ${slots + 1} unlocked! You can publish ${slots + 1} levels now.`;
   }
@@ -783,7 +803,7 @@ export class CommunityLevels {
     section.appendChild(this._el('div', 'font-size:22px; text-align:center; margin:4px 0 10px;', 'Replaced story levels'));
     const card = this._card();
     for (const [key, entry] of overrides) {
-      // "Level 23 ← " is translated (mod-translations.js), the level's name is not.
+      // "Level 23 ← " is translated (mod-scripts/developer-tools/translations.js), the level's name is not.
       card.appendChild(this._el('div', 'font-size:17px;', `Level ${Number(key) + 1} ← ${entry.name || entry.packed?.n || '?'}`));
     }
     card.appendChild(this._el('div', 'font-size:14px; color:#80532f; margin:6px 0 8px;', 'Each one is a mod. Turn it off under Mods to get the original level back.'));
@@ -909,7 +929,7 @@ export class CommunityLevels {
       body.appendChild(this._creatorCard(browse.creator));
     } else {
       const searchRow = this._el('div', 'display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:12px;');
-      const input = this._idInput('Level, creator or level ID');
+      const input = this._idInput(browse.sort === 'players' ? 'Player name' : 'Level, creator or level ID');
       input.maxLength = 32;
       input.oninput = null;
       input.style.letterSpacing = '0';
@@ -933,8 +953,10 @@ export class CommunityLevels {
       if (this.filtersOpen) body.appendChild(this._filterRows(show));
     }
 
-    const tabs = this._el('div', 'display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px;');
-    for (const [sort, label] of SORTS) {
+    // MOD: no player search without Mano-Loader's "Community levels" switch.
+    const sorts = browse.creator || localBrowse() ? SORTS.filter(([sort]) => sort !== 'players') : SORTS;
+    const tabs = this._el('div', `display:grid; grid-template-columns:repeat(${sorts.length}, 1fr); gap:8px; margin-bottom:12px;`);
+    for (const [sort, label] of sorts) {
       const tab = this._smallButton(label);
       tab.style.minHeight = '40px';
       if (browse.sort !== sort) tab.style.background = '#a7744a';
@@ -958,13 +980,16 @@ export class CommunityLevels {
     }
 
     const list = this._el('div', 'display:flex; flex-direction:column; gap:8px; min-height:120px; margin-bottom:12px;');
-    list.appendChild(this._notice('Loading levels…'));
+    list.appendChild(this._notice(browse.sort === 'players' ? 'Loading…' : 'Loading levels…'));
     body.appendChild(list);
     const pager = this._el('div', 'display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; margin-bottom:14px;');
     body.appendChild(pager);
     body.appendChild(this._backButton('Back', () => {
-      // A profile goes back to the list it was opened from.
-      if (browse.creator) {
+      // A profile goes back to the list (or search) it was opened from.
+      if (browse.creator?.back) {
+        this.browse = { ...(browse.creator.from || this.browse), creator: null };
+        browse.creator.back();
+      } else if (browse.creator) {
         this.browse = { ...(browse.creator.from || this.browse), creator: null };
         this.openBrowser();
       } else this.close();
@@ -973,6 +998,10 @@ export class CommunityLevels {
     const { sort, page } = browse;
     const period = browse.creator ? 'all' : browse.period;
     const stale = () => this.screen !== 'browse' || this.browse !== browse || !list.isConnected;
+    if (sort === 'players' && !browse.creator) {
+      await this._fillPlayerList(list, browse.q, undefined, stale);
+      return;
+    }
     let data;
     try {
       if (localBrowse()) {
@@ -985,7 +1014,7 @@ export class CommunityLevels {
         data = { levels: local.slice(page * perPage, (page + 1) * perPage), hasMore: local.length > (page + 1) * perPage };
       } else {
         const query = this._browseQuery();
-        if (browse.creator?.player) {
+        if (browse.creator?.player || browse.creator?.pid) {
           // Their levels are found through one of them.
           const { level } = await this._creatorProfile(browse.creator);
           if (stale()) return;
@@ -1091,31 +1120,42 @@ export class CommunityLevels {
     this.openBrowser();
   }
 
-  // Multiplayer → My profile: the player's own levels together, and their
-  // Challenge Run highscores (kept in the save, so they follow the cloud save).
-  openProfile() {
+  // Multiplayer → My profile: what other players see of the player (picture,
+  // title, favourite toast, story places, crumbs, skins), their own levels and
+  // their Challenge Run highscores (kept in the save, so they follow the cloud save).
+  openProfile(notice = '', isError = false) {
     this.screen = 'profile';
     const body = this._openPanel('My profile');
     const { name, avatar, credentials } = getIdentity();
-    const card = this._card();
-    card.style.cssText += 'display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:center; margin-bottom:12px;';
-    const text = this._el('div', 'min-width:0;');
-    const title = this._el('div', 'font-size:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', name || this.game.username);
-    title.setAttribute('translate', 'no');
-    const stats = this._el('div', 'font-size:16px; color:#80532f;', credentials ? 'Loading…' : 'Not logged in to Steam');
-    text.append(title, stats);
-    card.append(this.ui.playerAvatar(avatar, 56), text);
+    const local = { ...localProfile(this.game), name: name || this.game.username, avatar };
+    const card = this._el('div');
+    card.appendChild(this._profileCard(local, credentials ? 'Loading…' : 'Not logged in to Steam'));
+    if (notice) body.appendChild(this._notice(notice, isError));
+    // MOD: "Find players" needs the server (Mano-Loader's "Community levels" switch).
+    const findPlayers = !localBrowse();
+    const actions = this._el('div', `display:grid; grid-template-columns:repeat(${findPlayers ? 3 : 2}, 1fr); gap:8px; margin-bottom:12px;`);
+    const edit = this.ui._actionButton('Edit profile');
+    edit.onclick = () => this.openProfileEditor();
+    const find = this.ui._actionButton('Find players');
+    find.onclick = () => this.openPlayerSearch();
+    const run = this.ui._actionButton('Challenge Run');
+    run.onclick = () => this.openChallenge();
+    actions.append(...(findPlayers ? [edit, find, run] : [edit, run]));
     const best = this._el('div');
     best.appendChild(this.challenge.bestCard());
-    body.append(card, best);
     const list = this._el('div', 'display:flex; flex-direction:column; gap:8px; margin-bottom:12px;');
     const records = this._el('div');
-    const run = this.ui._actionButton('Challenge Run');
-    run.style.cssText += ' display:block; width:100%; margin-bottom:12px;';
-    run.onclick = () => this.openChallenge();
-    body.append(run, records, list, this._backButton('Back', () => this.close()));
+    body.append(card, actions, best, records, list, this._backButton('Back', () => this.close()));
     if (!credentials) return;
     this.levelBack = () => this.openProfile();
+    const shown = () => this.screen === 'profile' && card.isConnected;
+    // MOD: the profile is never sent (POST /profile/set stays blocked offline).
+    if (LOCAL_ONLY) card.replaceChildren(this._profileCard(local));
+    else pushProfile(this.game).then((profile) => {
+      if (shown()) card.replaceChildren(this._profileCard({ ...profile, avatar: profile.avatar || avatar }));
+    }).catch((error) => {
+      if (shown()) card.replaceChildren(this._profileCard(local, error.message));
+    });
     // Highscores made on another device.
     this.challenge._send('state').then(() => best.replaceChildren(this.challenge.bestCard())).catch(() => {});
     serverPost('/levels/records?sort=plays').then(({ levels = [], hasMore }) => {
@@ -1131,14 +1171,175 @@ export class CommunityLevels {
     }).catch(() => {}); // the rest of the profile still shows the error
     this._refreshPublished().then(() => {
       const levels = [...(this.published?.levels.values() || [])];
-      const sum = (key) => levels.reduce((total, level) => total + (Number(level[key]) || 0), 0);
-      stats.textContent = this.publishedError
-        || [countText(levels.length, 'level'), countText(sum('likes'), 'like'), countText(sum('plays'), 'play'), countText(sum('clears'), 'clear')].join(' · ');
       list.replaceChildren(this._el('div', 'font-size:20px; text-align:center;', 'Published levels'));
-      if (!levels.length) list.appendChild(this._notice('No published levels yet.'));
+      if (this.publishedError) list.appendChild(this._notice(this.publishedError, true));
+      else if (!levels.length) list.appendChild(this._notice('No published levels yet.'));
       for (const level of levels) list.appendChild(this._levelRow({ ...level, author: name }));
       this.ui._fitPanelToWindow?.(this.panel);
     });
+  }
+
+  // My profile → Edit profile: picture, favourite toast and title (bought
+  // here with crumbs, player-profile.js). Every choice is saved at once; the
+  // profile is sent to the server when My profile opens again.
+  openProfileEditor(notice = '', isError = false) {
+    const scroll = this.screen === 'profileEdit' ? this.panelBody.scrollTop : 0;
+    this.screen = 'profileEdit';
+    const body = this._openPanel('Edit profile');
+    const again = (text = '', error = false) => this.openProfileEditor(text, error);
+    const profile = localProfile(this.game);
+    const skins = ownedSkins(this.game);
+    const { avatar } = getIdentity();
+    body.appendChild(this._notice(`You have ${this.game.crumbs} crumbs.`));
+    if (notice) body.appendChild(this._notice(notice, isError));
+
+    const heading = (text) => this._el('div', 'font-size:22px; text-align:center; margin:6px 0 8px;', text);
+    const tileGrid = () => this._el('div', 'display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:8px; margin-bottom:14px;');
+    const tile = (content, label, selected, onPick) => {
+      const button = this._el('button', `display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:78px; padding:6px 4px;
+        border-radius:12px; cursor:pointer; font-family:'Lonos',system-ui,sans-serif; font-size:12px; color:#332014;
+        background:${selected ? '#ffe2a6' : 'rgba(255,248,232,0.9)'}; border:3px solid ${selected ? '#d9801f' : 'rgba(200,132,60,0.45)'};`);
+      button.type = 'button';
+      button.title = label;
+      button.append(content, this._el('span', 'max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', label));
+      button.onclick = onPick;
+      return button;
+    };
+
+    body.appendChild(heading('Profile picture'));
+    const pictures = tileGrid();
+    // The account's picture (Steam's first), or the favourite toast for
+    // players who'd rather not show theirs. Without one it is the toast.
+    if (avatar) {
+      pictures.appendChild(tile(this.ui.playerAvatar(avatar, 44), 'Account picture', profile.picture !== 'toast', () => {
+        setProfileChoice({ picture: 'avatar' });
+        again();
+      }));
+    }
+    const favourite = this._skinItem(profile.toast) || this._skinItem('classicToast');
+    pictures.appendChild(tile(this.ui._toastPreview(favourite, 64), 'Favourite toast', !avatar || profile.picture === 'toast', () => {
+      setProfileChoice({ picture: 'toast' });
+      again();
+    }));
+    body.appendChild(pictures);
+
+    body.appendChild(heading('Favourite toast'));
+    const toasts = tileGrid();
+    for (const item of skins) {
+      toasts.appendChild(tile(this.ui._toastPreview(item, 64), item.name, profile.toast === item.id, () => {
+        setProfileChoice({ toast: item.id });
+        again();
+      }));
+    }
+    body.appendChild(toasts);
+
+    body.appendChild(heading('Title'));
+    const titles = this._el('div', 'display:flex; flex-direction:column; gap:6px; margin-bottom:14px;');
+    const owned = ownedTitles();
+    const titleRow = (label, price, button) => {
+      const row = this._card();
+      row.style.cssText += 'display:grid; grid-template-columns:1fr auto auto; gap:10px; align-items:center; padding:6px 12px;';
+      row.append(label, this._el('div', 'font-size:14px; color:#80532f; white-space:nowrap;', price), button);
+      return row;
+    };
+    const none = this._smallButton(profile.title ? 'Select' : 'Selected', !profile.title);
+    none.onclick = () => {
+      setProfileChoice({ title: '' });
+      again();
+    };
+    titles.appendChild(titleRow(this._el('div', 'font-size:18px; color:#80532f;', 'No title'), '', none));
+    for (const title of TITLES) {
+      const has = owned.has(title.id);
+      const price = has ? 'Owned' : `${title.price.toLocaleString('en-US')} crumbs`;
+      let button;
+      if (has) {
+        const selected = profile.title === title.id;
+        button = this._smallButton(selected ? 'Selected' : 'Select', selected);
+        button.onclick = () => {
+          setProfileChoice({ title: title.id });
+          again();
+        };
+      } else {
+        const affordable = this.game.crumbs >= title.price;
+        button = this._smallButton('Buy', !affordable);
+        if (affordable) {
+          this._confirming(button, 'Really buy?', async () => {
+            button.disabled = true;
+            const problem = LOCAL_ONLY ? buyTitleLocally(this.game, title.id) : await buyTitle(this.game, title.id);
+            again(problem || `Title unlocked: ${title.name}!`, Boolean(problem));
+          });
+        }
+      }
+      titles.appendChild(titleRow(this._titleLabel(title.id, 18), price, button));
+    }
+    body.appendChild(titles);
+    body.appendChild(this._backButton('Done', () => this.openProfile()));
+    this.panelBody.scrollTop = scroll;
+  }
+
+  // Multiplayer → My profile → Find players: names starting with what was typed.
+  async openPlayerSearch(q = this.playerQuery || '') {
+    this.screen = 'players';
+    this.playerQuery = q;
+    const body = this._openPanel('Find players');
+    const searchRow = this._el('div', 'display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px;');
+    const input = this._idInput('Player name');
+    input.maxLength = 32;
+    input.oninput = null;
+    input.style.letterSpacing = '0';
+    input.style.textTransform = 'none';
+    input.style.textAlign = 'left';
+    input.value = q;
+    input.setAttribute('aria-label', 'Player name');
+    const search = this.ui._actionButton('Search');
+    search.onclick = () => this.openPlayerSearch(input.value.trim());
+    input.onkeydown = (event) => { if (event.key === 'Enter') this.openPlayerSearch(input.value.trim()); };
+    searchRow.append(input, search);
+    const list = this._el('div', 'display:flex; flex-direction:column; gap:8px; min-height:80px; margin-bottom:12px;');
+    body.append(searchRow, list, this._backButton('Back', () => this.openProfile()));
+    if (!q) setTimeout(() => input.focus(), 0);
+    await this._fillPlayerList(list, q, () => this.openPlayerSearch(q), () => this.screen !== 'players' || !list.isConnected);
+  }
+
+  // Fills list with the players whose name starts with q (GET /players).
+  // back: what a profile's Back returns to (default: the list it came from).
+  async _fillPlayerList(list, q, back, stale) {
+    if (q.length < 2) {
+      list.replaceChildren(this._notice('Type at least 2 letters of a name.'));
+      return;
+    }
+    list.replaceChildren(this._notice('Loading…'));
+    let players;
+    try {
+      ({ players = [] } = await serverRequest(`/players?${new URLSearchParams({ q })}`));
+    } catch (error) {
+      if (!stale()) list.replaceChildren(this._notice(error.message, true));
+      return;
+    }
+    if (stale()) return;
+    list.replaceChildren();
+    if (!players.length) list.appendChild(this._notice('No players found.'));
+    for (const player of players) list.appendChild(this._playerRow(player, back));
+  }
+
+  // One found player: picture, name and title; opens their profile.
+  _playerRow(player, back) {
+    const row = this._card();
+    row.style.cssText += 'display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; cursor:pointer;';
+    const text = this._el('div', 'min-width:0;');
+    const name = this._el('div', 'font-size:19px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', player.name);
+    name.setAttribute('translate', 'no');
+    text.appendChild(name);
+    if (player.title) text.appendChild(this._titleLabel(player.title, 15));
+    row.append(this._profilePicture(player, 44), text, this._smallButton('Open'));
+    row.onclick = () => this.openPlayer(player, back);
+    return row;
+  }
+
+  // A player found by search: { id (public), name }. back: what Back returns to.
+  openPlayer(player, back) {
+    this.browse = { ...this.browse, sort: 'new', page: 0, creator: { pid: player.id, name: player.name, from: this.browse, back } };
+    this.openBrowser();
   }
 
   // The levels a player holds the record on.
@@ -1150,44 +1351,101 @@ export class CommunityLevels {
     return list;
   }
 
-  // { name, avatar, level (one of theirs, or null), levels, likes, plays,
-  // clears, challenge, records }, loaded once per opened profile.
+  // The worker's profile (fullProfile there), loaded once per opened profile:
+  // by public id (player search), by one of their levels, or by a name on a
+  // level's board.
   _creatorProfile(creator) {
-    creator.loading ||= serverRequest(`/creator?${new URLSearchParams({ level: creator.id, ...(creator.player ? { player: creator.player } : {}) })}`)
-      .then((profile) => {
-        creator.profile = profile;
-        return profile;
-      });
+    const path = creator.pid
+      ? `/player?${new URLSearchParams({ id: creator.pid })}`
+      : `/creator?${new URLSearchParams({ level: creator.id, ...(creator.player ? { player: creator.player } : {}) })}`;
+    creator.loading ||= serverRequest(path).then((profile) => {
+      creator.profile = profile;
+      return profile;
+    });
     return creator.loading;
   }
 
   _creatorCard(creator) {
-    const card = this._card();
-    card.style.cssText += 'display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:center; margin-bottom:12px;';
-    const picture = this._el('div');
-    picture.appendChild(this.ui.playerAvatar(null, 56));
-    const text = this._el('div', 'min-width:0;');
-    const name = this._el('div', 'font-size:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', creator.name);
-    name.setAttribute('translate', 'no');
-    const stats = this._el('div', 'font-size:16px; color:#80532f;', 'Loading…');
-    text.append(name, stats);
-    card.append(picture, text);
-    const fill = (profile) => {
-      name.textContent = profile.name;
-      picture.replaceChildren(this.ui.playerAvatar(profile.avatar, 56));
-      stats.replaceChildren(
-        this._el('div', '', [countText(profile.levels, 'level'), countText(profile.likes, 'like'), countText(profile.plays, 'play'), countText(profile.clears, 'clear')].join(' · ')),
-      );
-    };
     const box = this._el('div');
-    box.append(card, this.challenge.bestCard({}));
+    box.append(this._profileCard({ name: creator.name }, 'Loading…'), this.challenge.bestCard({}));
     this._creatorProfile(creator).then((profile) => {
-      fill(profile);
-      box.replaceChildren(card, this.challenge.bestCard(profile.challenge));
+      box.replaceChildren(this._profileCard(profile), this.challenge.bestCard(profile.challenge));
       if (profile.records?.length) box.appendChild(this._recordList(profile.records));
       box.appendChild(this._el('div', 'font-size:20px; text-align:center; margin-bottom:8px;', 'Published levels'));
-    }).catch((error) => { stats.textContent = error.message; });
+    }).catch((error) => {
+      box.replaceChildren(this._profileCard({ name: creator.name }, error.message));
+    });
     return box;
+  }
+
+  // A profile's card: picture, name, title, favourite toast, then tiles with
+  // the story places, crumbs and skins, and their levels' totals. note: a line
+  // shown instead of what isn't loaded yet.
+  _profileCard(profile, note = '') {
+    const card = this._card();
+    card.style.cssText += 'margin-bottom:12px;';
+    const top = this._el('div', 'display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center;');
+    const text = this._el('div', 'min-width:0;');
+    const name = this._el('div', 'font-size:26px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', profile.name || '');
+    name.setAttribute('translate', 'no');
+    text.appendChild(name);
+    if (profile.title) text.appendChild(this._titleLabel(profile.title, 18));
+    if (profile.levels != null) {
+      text.appendChild(this._el('div', 'font-size:15px; color:#80532f; margin-top:2px;',
+        [countText(profile.levels, 'level'), countText(profile.likes, 'like'), countText(profile.plays, 'play'), countText(profile.clears, 'clear')].join(' · ')));
+    }
+    if (note) text.appendChild(this._el('div', 'font-size:15px; color:#80532f; margin-top:2px;', note));
+    top.append(this._profilePicture(profile, 76), text);
+    const toast = this._skinItem(profile.toast);
+    if (toast) {
+      const favourite = this._el('div', 'display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; color:#80532f; text-align:center;');
+      favourite.append(this._el('span', '', 'Favourite toast'), this.ui._toastPreview(toast, 104), this._el('span', 'font-size:14px; color:#332014;', toast.name));
+      top.appendChild(favourite);
+    }
+    card.appendChild(top);
+
+    const places = profile.places || {};
+    const tiles = [
+      ['1st', places.first, '#d99a00'],
+      ['Top 3', places.top3, '#8c96a3'],
+      ['Top 10', places.top10, '#b86f30'],
+      ['Crumbs', profile.crumbs, '#80532f'],
+      ['Skins', profile.skins, '#8e3fd6'],
+    ];
+    const row = this._el('div', 'display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:10px;');
+    for (const [label, value, color] of tiles) {
+      const tile = this._el('div', `display:flex; flex-direction:column; align-items:center; padding:5px 2px; border-radius:10px; background:#fff3dc; border:2px solid ${color};`);
+      const number = this._el('div', `font-size:20px; color:${color};`, value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US') : '–');
+      number.setAttribute('translate', 'no');
+      tile.append(number, this._el('div', 'font-size:12px; color:#80532f;', label));
+      row.appendChild(tile);
+    }
+    card.appendChild(row);
+    card.appendChild(this._el('div', 'font-size:12px; color:#a07850; text-align:center; margin-top:4px;', 'Places on the story leaderboards'));
+    return card;
+  }
+
+  _skinItem(id) {
+    return id ? (this.ui.shopCatalog || []).find((item) => item.id === id && item.imageKey) || null : null;
+  }
+
+  // The profile picture: the account's platform picture (Steam's first), or
+  // the favourite toast when the player chose it or has no picture.
+  _profilePicture(profile, size) {
+    const box = this._el('div', `box-sizing:border-box; width:${size}px; height:${size}px; flex:none; border-radius:12px; overflow:hidden;
+      display:flex; align-items:center; justify-content:center; background:#f3dcb2; border:2px solid #c8843c;`);
+    const skin = profile.picture === 'toast' || !profile.avatar ? this._skinItem(profile.toast) : null;
+    if (profile.picture !== 'toast' && profile.avatar) box.appendChild(this.ui.playerAvatar(profile.avatar, size - 4));
+    else box.appendChild(this.ui._toastPreview(skin || this._skinItem('classicToast'), Math.round(size * 0.86)));
+    return box;
+  }
+
+  // A title in its rarity colour; the most expensive one in gold with a glow.
+  _titleLabel(id, size) {
+    const title = titleById(id);
+    const label = this._el('div', `font-size:${size}px; color:${TITLE_COLORS[title?.rarity] || '#80532f'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`, title?.name || '');
+    if (title?.rarity === 'royal') label.style.textShadow = '0 0 6px rgba(255,200,40,0.9), 1px 1px 0 #7a4a00';
+    return label;
   }
 
   _levelRow(level) {
@@ -1446,7 +1704,8 @@ export class CommunityLevels {
   // button is added after every call.
   _hookMultiplayerMenu() {
     const race = this.game.race;
-    if (!race || race._modDevBuilderHooked) return;
+    // MOD: only with Mano-Loader and the game offline (mano-loader-check.js).
+    if (!race || race._modDevBuilderHooked || !DEV_TOOLS_ALLOWED) return;
     const name = typeof race._showHome === 'function' ? '_showHome' : 'open';
     if (typeof race[name] !== 'function') return;
     const original = race[name].bind(race);
