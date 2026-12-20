@@ -143,6 +143,7 @@ export class OnlineLeaderboard {
     const entries = Array.isArray(data?.entries) ? data.entries : [];
     return entries.map((entry) => ({
       username: String(entry.username || 'Player').slice(0, 32),
+      title: typeof entry.title === 'string' ? entry.title : null,
       avatar: STEAM_AVATAR_URL.test(entry.avatar || '') ? entry.avatar : null,
       distance: Math.floor(Number(entry.distance)),
     })).filter((entry) => entry.distance > 0);
@@ -157,6 +158,7 @@ function cleanEntries(data) {
   const entries = Array.isArray(data?.entries) ? data.entries : [];
   return entries.map((entry) => ({
     username: String(entry.username || 'Player').slice(0, 32),
+    title: typeof entry.title === 'string' ? entry.title : null,
     avatar: STEAM_AVATAR_URL.test(entry.avatar || '') ? entry.avatar : null,
     time: Number(entry.time),
     ghost: /^[0-9a-f]{16}$/.test(entry.ghost || '') ? entry.ghost : null,

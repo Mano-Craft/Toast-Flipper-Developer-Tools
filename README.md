@@ -1,6 +1,6 @@
 # Developer Tools
 
-**Version 1.1.0** · für / for Toast Flipper **1.0.4** · von / by Mano-Craft · braucht / needs **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
+**Version 1.1.1** · für / for Toast Flipper **1.0.6** · von / by Mano-Craft · braucht / needs **[Mano-Loader](https://github.com/Mano-Craft/Mano-Loader)**
 
 **[Deutsch](#deutsch) · [English](#english)**
 
@@ -34,7 +34,8 @@ Ein Spiel-Update kann dazu führen, dass die Mod nicht mehr zur Spielversion pas
 - **Shop:** „+ Krümel“ fügt beliebig viele Krümel hinzu, „Krümel zurücksetzen“ setzt sie auf 0.
 - **Levelauswahl:** „Freischalten bis Level …“, „Alle freischalten“ und „Zurücksetzen“, jeweils für die gewählte Schwierigkeit.
 - **Schwierigkeit:** „Super schwer freischalten“ und wieder sperren.
-- **Sammlung:** jedes gesperrte Skin, jede Spur und jeden Cursor einzeln freischalten oder sperren, oder alles in einem Reiter auf einmal.
+- **Sammlung:** jedes gesperrte Skin, jede Spur, jeden Toaster und jeden Cursor einzeln freischalten oder sperren, oder alles in einem Reiter auf einmal.
+- **Wintergeschenk:** Im Shop gibt es offline das ganze Jahr die Geschenk-Karte des Winter-Events. Ein Geschenk kostet 1.000 Krümel aus dem Mod-Spielstand und wird wie im Spiel geöffnet. Drin ist eins der Winter-Items, das du noch nicht hast.
 - Aktionen, die etwas zurücksetzen, fragen nach: zweimal klicken.
 
 **Menü**
@@ -57,13 +58,12 @@ Ein Spiel-Update kann dazu führen, dass die Mod nicht mehr zur Spielversion pas
 
 **Community Levels**
 - Der Knopf **Community Levels** ist wie im Spiel da. Er zeigt die Level, die du im Level Builder lokal veröffentlicht hast.
-- Ist in Mano-Loader der Schalter **Community-Level offline** an, zeigt er die echten Community-Level vom Server. Du kannst sie ansehen und spielen, Ersteller-Profile ansehen, Spieler suchen und den Challenge Run spielen. Zeiten, Likes, Melden, Veröffentlichen und Krümel-Belohnungen gibt es dabei nicht.
+- Ist in Mano-Loader der Schalter **Community-Level offline** an, zeigt er die echten Community-Level vom Server. Du kannst sie ansehen und spielen, Geister anderer Spieler laden, Ersteller-Profile ansehen, Spieler suchen und den Challenge Run spielen. Zeiten, Likes, Melden, Veröffentlichen und Krümel-Belohnungen gibt es dabei nicht.
 - **Mein Profil:** Bild, Lieblingstoast und Titel kannst du einstellen. Titel kaufst du mit den Krümeln dieses Spielstands, dein Profil wird nicht an den Server gesendet. **Spieler suchen** gibt es nur mit dem Schalter.
 - Der **Challenge Run** läuft offline über Mano-Loader lokal auf deinem PC: Leben, Ergebnisse und Highscores werden nicht gesendet. Mit dem Schalter kommen die Level vom Server, sonst aus deinen lokal veröffentlichten Leveln.
 
 **Sonstiges**
 - Alle neuen Texte sind übersetzt (Deutsch, Französisch, Italienisch, Spanisch, Chinesisch, Japanisch, Koreanisch, Portugiesisch), auch im Mods-Fenster.
-- In der Danksagung (Special Thanks) stehen die Modder des Spiels.
 - Solange die Mod an ist, läuft das Spiel **offline** (nach einem Neustart).
 
 ### Ausschalten
@@ -99,7 +99,8 @@ A game update can make the mod no longer fit the game version. The mods menu the
 - **Shop:** "+ Crumbs" adds any number of crumbs, "Reset crumbs" sets them to 0.
 - **Level select:** "Unlock up to level …", "Unlock all" and "Reset", each for the chosen difficulty.
 - **Difficulty:** "Unlock Super Hard" and lock it again.
-- **Collection:** unlock or lock every locked skin, trail and cursor one by one, or everything on a tab at once.
+- **Collection:** unlock or lock every locked skin, trail, toaster and cursor one by one, or everything on a tab at once.
+- **Winter gift:** offline, the shop has the Winter Event's gift card all year. A gift costs 1,000 crumbs from the mod save and is opened like in the game. It holds one of the winter items you don't have yet.
 - Actions that reset something ask first: click twice.
 
 **Menu**
@@ -122,13 +123,12 @@ A game update can make the mod no longer fit the game version. The mods menu the
 
 **Community Levels**
 - The **Community Levels** button is there like in the game. It shows the levels you published locally in the Level Builder.
-- With the **Community levels offline** switch on in Mano-Loader, it shows the real community levels from the server. You can look at them, play them, view creator profiles, search for players and play the Challenge Run. There are no times, likes, reports, publishing or crumb rewards.
+- With the **Community levels offline** switch on in Mano-Loader, it shows the real community levels from the server. You can look at them, play them, load other players' ghosts, view creator profiles, search for players and play the Challenge Run. There are no times, likes, reports, publishing or crumb rewards.
 - **My profile:** you can set a picture, favourite toast and title. Titles are bought with this save's crumbs, and your profile is not sent to the server. **Find players** is only there with the switch.
 - The **Challenge Run** runs locally on your PC through Mano-Loader while offline: lives, results and highscores are not sent. With the switch the levels come from the server, otherwise from your locally published levels.
 
 **Other**
 - All new texts are translated (German, French, Italian, Spanish, Chinese, Japanese, Korean, Portuguese), in the mods window too.
-- The Special Thanks list the modders of the game.
 - While the mod is on, the game runs **offline** (after a restart).
 
 ### Turn it off

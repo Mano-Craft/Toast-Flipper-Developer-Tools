@@ -10,8 +10,11 @@ import { encodeGhost } from './ghost-code.js';
 import { ONLINE_SERVER_URL } from './online-leaderboard-config.js';
 import { getIdentity } from './identity.js';
 import { refreshPodium } from './podium-cursors.js';
-import { TITLES, TITLE_COLORS, titleById } from './profile-titles.js';
-import { buyTitle, localProfile, ownedSkins, ownedTitles, pushProfile, setProfileChoice } from './player-profile.js';
+import { TITLES, isForSale, titleById, titleRequirement } from './profile-titles.js';
+import { giftsOpen, sendGift } from './gift-client.js';
+import { GIFT_PRICE } from './winter-event.js';
+import { styleTitle, titleTag, withTitle } from './ui/title-tag.js';
+import { buyTitle, earnedTitleInfo, localProfile, ownedSkins, ownedTitles, pushProfile, setProfileChoice } from './player-profile.js';
 import { COMMUNITY_RANK_SCALE, COMMUNITY_REWARDS, claimOnce, claimRankReward, isClaimed } from './rewards.js';
 import { ORIGINAL_LEVELS, applyStoryOverrides, canReplaceStoryLevel, storyLevelFromPacked } from './levels.js';
 import { t } from './i18n.js';
@@ -133,7 +136,7 @@ const MAX_LEVEL_FILE_BYTES = 1024 * 1024;
 // player-profile.js. → '' or why it didn't work.
 function buyTitleLocally(game, id) {
   const title = titleById(id);
-  if (!title) return 'This title does not exist.';
+  if (!isForSale(title)) return 'That is not for sale.';
   const owned = ownedTitles();
   if (owned.has(id)) return '';
   if (!game._spendCrumbs(title.price)) return `You need ${title.price.toLocaleString('en-US')} crumbs for this title.`;
@@ -910,7 +913,7 @@ export class CommunityLevels {
     this.screen = 'browse';
     await communityReady;
     if (this.screen !== 'browse') return;
-    const body = this._openPanel('Community Levels');
+    const body = this._openPanel(this.browse.creator ? 'Player profile' : 'Community Levels');
     // Community levels are for verified Steam owners only (the worker refuses
     // to send a level to anyone else), so without a login there is nothing here.
     if (!localBrowse() && !getIdentity().credentials) {
@@ -953,18 +956,21 @@ export class CommunityLevels {
       if (this.filtersOpen) body.appendChild(this._filterRows(show));
     }
 
-    // MOD: no player search without Mano-Loader's "Community levels" switch.
-    const sorts = browse.creator || localBrowse() ? SORTS.filter(([sort]) => sort !== 'players') : SORTS;
-    const tabs = this._el('div', `display:grid; grid-template-columns:repeat(${sorts.length}, 1fr); gap:8px; margin-bottom:12px;`);
-    for (const [sort, label] of sorts) {
-      const tab = this._smallButton(label);
-      tab.style.minHeight = '40px';
-      if (browse.sort !== sort) tab.style.background = '#a7744a';
-      // Pressing Random again draws other levels.
-      tab.onclick = () => show({ sort });
-      tabs.appendChild(tab);
+    // A profile lists the player's levels newest first, without the tabs.
+    if (!browse.creator) {
+      // MOD: no player search without Mano-Loader's "Community levels" switch.
+      const sorts = localBrowse() ? SORTS.filter(([sort]) => sort !== 'players') : SORTS;
+      const tabs = this._el('div', `display:grid; grid-template-columns:repeat(${sorts.length}, 1fr); gap:8px; margin-bottom:12px;`);
+      for (const [sort, label] of sorts) {
+        const tab = this._smallButton(label);
+        tab.style.minHeight = '40px';
+        if (browse.sort !== sort) tab.style.background = '#a7744a';
+        // Pressing Random again draws other levels.
+        tab.onclick = () => show({ sort });
+        tabs.appendChild(tab);
+      }
+      body.appendChild(tabs);
     }
-    body.appendChild(tabs);
 
     if (browse.sort === 'top' && !browse.creator) {
       const periods = this._el('div', 'display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:-4px 0 12px;');
@@ -1058,6 +1064,7 @@ export class CommunityLevels {
       return;
     }
 
+    if (browse.creator && page === 0 && !data.hasMore) return; // one page: no pager
     const previous = this._smallButton('Previous', page === 0);
     previous.onclick = () => {
       this.browse = { ...this.browse, page: Math.max(0, page - 1) };
@@ -1180,7 +1187,7 @@ export class CommunityLevels {
   }
 
   // My profile → Edit profile: picture, favourite toast and title (bought
-  // here with crumbs, player-profile.js). Every choice is saved at once; the
+  // here with crumbs, or earned: profile-titles.js). Every choice is saved at once; the
   // profile is sent to the server when My profile opens again.
   openProfileEditor(notice = '', isError = false) {
     const scroll = this.screen === 'profileEdit' ? this.panelBody.scrollTop : 0;
@@ -1248,17 +1255,22 @@ export class CommunityLevels {
       again();
     };
     titles.appendChild(titleRow(this._el('div', 'font-size:18px; color:#80532f;', 'No title'), '', none));
-    for (const title of TITLES) {
+    const selectButton = (title) => {
+      const selected = profile.title === title.id;
+      const button = this._smallButton(selected ? 'Selected' : 'Select', selected);
+      button.onclick = () => {
+        setProfileChoice({ title: title.id });
+        again();
+      };
+      return button;
+    };
+    // Sold ones, plus retired ones the player bought back when they were sold.
+    for (const title of TITLES.filter((entry) => isForSale(entry) || (entry.retired && owned.has(entry.id)))) {
       const has = owned.has(title.id);
       const price = has ? 'Owned' : `${title.price.toLocaleString('en-US')} crumbs`;
       let button;
       if (has) {
-        const selected = profile.title === title.id;
-        button = this._smallButton(selected ? 'Selected' : 'Select', selected);
-        button.onclick = () => {
-          setProfileChoice({ title: title.id });
-          again();
-        };
+        button = selectButton(title);
       } else {
         const affordable = this.game.crumbs >= title.price;
         button = this._smallButton('Buy', !affordable);
@@ -1273,6 +1285,25 @@ export class CommunityLevels {
       titles.appendChild(titleRow(this._titleLabel(title.id, 18), price, button));
     }
     body.appendChild(titles);
+
+    // Earned titles: the worker grants them from its own numbers (likes and
+    // plays on the player's levels, published levels, records, 1st places),
+    // last reported when My profile opened.
+    body.appendChild(heading('Earned titles'));
+    const earnedList = this._el('div', 'display:flex; flex-direction:column; gap:6px; margin-bottom:14px;');
+    const { ids: earned, stats } = earnedTitleInfo();
+    for (const title of TITLES.filter((entry) => entry.earn)) {
+      const label = this._el('div', 'min-width:0;');
+      label.append(this._titleLabel(title.id, 18), this._el('div', 'font-size:13px; color:#80532f;', titleRequirement(title)));
+      if (earned.has(title.id)) {
+        earnedList.appendChild(titleRow(label, 'Earned', selectButton(title)));
+        continue;
+      }
+      const have = Math.min(Number(stats?.[title.earn.stat]) || 0, title.earn.at);
+      const progress = stats ? `${have.toLocaleString('en-US')} / ${title.earn.at.toLocaleString('en-US')}` : '';
+      earnedList.appendChild(titleRow(label, progress, this._smallButton('Locked', true)));
+    }
+    body.appendChild(earnedList);
     body.appendChild(this._backButton('Done', () => this.openProfile()));
     this.panelBody.scrollTop = scroll;
   }
@@ -1369,7 +1400,8 @@ export class CommunityLevels {
     const box = this._el('div');
     box.append(this._profileCard({ name: creator.name }, 'Loading…'), this.challenge.bestCard({}));
     this._creatorProfile(creator).then((profile) => {
-      box.replaceChildren(this._profileCard(profile), this.challenge.bestCard(profile.challenge));
+      box.replaceChildren(this._profileCard(profile, '', giftsOpen() && profile.id ? this._giftButton(profile) : null));
+      box.appendChild(this.challenge.bestCard(profile.challenge));
       if (profile.records?.length) box.appendChild(this._recordList(profile.records));
       box.appendChild(this._el('div', 'font-size:20px; text-align:center; margin-bottom:8px;', 'Published levels'));
     }).catch((error) => {
@@ -1378,19 +1410,78 @@ export class CommunityLevels {
     return box;
   }
 
+  // Winter Event: send this player a gift (gift-client.js), from the
+  // pixel-art gift (the Gift Trail's sprite) right after their name. The
+  // first press asks to confirm in note (under the name), a second one within
+  // 3.5 s sends. → { button, note } for _profileCard.
+  _giftButton(profile) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = 'Send a gift';
+    button.setAttribute('aria-label', 'Send a gift');
+    button.style.cssText = 'flex:0 0 auto; padding:2px; border:none; background:none; cursor:pointer; line-height:0; transition:transform 0.1s;';
+    const art = document.createElement('img');
+    art.src = 'assets/trailskin/gifttrail.png';
+    art.alt = '';
+    art.draggable = false;
+    art.style.cssText = 'width:32px; height:32px; image-rendering:pixelated; pointer-events:none;';
+    button.appendChild(art);
+    button.onpointerenter = () => { if (!button.disabled) button.style.transform = 'scale(1.15)'; };
+    button.onpointerleave = () => { button.style.transform = ''; };
+    const note = this._el('div', 'font-size:14px; margin-top:2px;');
+    note.style.display = 'none';
+    const say = (text, color = '#4d6b86') => {
+      note.textContent = text;
+      note.style.color = color;
+      note.style.display = text ? '' : 'none';
+    };
+    let timer = null;
+    button.onclick = async (event) => {
+      event.stopPropagation();
+      if (button.disabled) return;
+      if (!timer) {
+        say(`Send for ${GIFT_PRICE.toLocaleString('en-US')} crumbs?`, '#2f6e3a');
+        timer = setTimeout(() => { timer = null; say(''); }, 3500);
+        return;
+      }
+      clearTimeout(timer);
+      timer = null;
+      button.disabled = true;
+      button.style.opacity = '0.5';
+      say('…');
+      try {
+        say(await sendGift({ to: profile.id, name: profile.name }), '#2f6e3a');
+      } catch (error) {
+        say(error.message, '#b23b2a');
+      }
+      button.disabled = false;
+      button.style.opacity = '';
+    };
+    return { button, note };
+  }
+
   // A profile's card: picture, name, title, favourite toast, then tiles with
   // the story places, crumbs and skins, and their levels' totals. note: a line
   // shown instead of what isn't loaded yet.
-  _profileCard(profile, note = '') {
+  // gift: { button, note } from _giftButton, shown after the name.
+  _profileCard(profile, note = '', gift = null) {
     const card = this._card();
     card.style.cssText += 'margin-bottom:12px;';
     const top = this._el('div', 'display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center;');
     const text = this._el('div', 'min-width:0;');
     const name = this._el('div', 'font-size:26px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;', profile.name || '');
     name.setAttribute('translate', 'no');
-    text.appendChild(name);
+    if (gift) {
+      const line = this._el('div', 'display:flex; align-items:center; gap:8px; min-width:0;');
+      name.style.minWidth = '0'; // a long name is cut, the gift stays
+      line.append(name, gift.button);
+      text.appendChild(line);
+    } else {
+      text.appendChild(name);
+    }
     if (profile.title) text.appendChild(this._titleLabel(profile.title, 18));
-    if (profile.levels != null) {
+    if (gift) text.appendChild(gift.note);
+    if (profile.levels > 0) {
       text.appendChild(this._el('div', 'font-size:15px; color:#80532f; margin-top:2px;',
         [countText(profile.levels, 'level'), countText(profile.likes, 'like'), countText(profile.plays, 'play'), countText(profile.clears, 'clear')].join(' · ')));
     }
@@ -1405,23 +1496,34 @@ export class CommunityLevels {
     card.appendChild(top);
 
     const places = profile.places || {};
-    const tiles = [
+    const tileRow = (tiles) => {
+      const row = this._el('div', `display:grid; grid-template-columns:repeat(${tiles.length}, 1fr); gap:6px;`);
+      for (const [label, value, color] of tiles) {
+        const tile = this._el('div', `display:flex; flex-direction:column; align-items:center; padding:5px 2px; border-radius:10px; background:#fff3dc; border:2px solid ${color};`);
+        const number = this._el('div', `font-size:20px; color:${color};`, value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US') : '–');
+        number.setAttribute('translate', 'no');
+        tile.append(number, this._el('div', 'font-size:12px; color:#80532f;', label));
+        row.appendChild(tile);
+      }
+      return row;
+    };
+    const caption = (text) => this._el('div', 'font-size:12px; color:#a07850; text-align:center; margin:3px 0 0;', text);
+    const stats = this._el('div', 'display:grid; grid-template-columns:3fr 2fr; gap:10px; margin-top:10px; align-items:start;');
+    const placesBox = this._el('div');
+    placesBox.append(tileRow([
       ['1st', places.first, '#d99a00'],
       ['Top 3', places.top3, '#8c96a3'],
       ['Top 10', places.top10, '#b86f30'],
-      ['Crumbs', profile.crumbs, '#80532f'],
-      ['Skins', profile.skins, '#8e3fd6'],
-    ];
-    const row = this._el('div', 'display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:10px;');
-    for (const [label, value, color] of tiles) {
-      const tile = this._el('div', `display:flex; flex-direction:column; align-items:center; padding:5px 2px; border-radius:10px; background:#fff3dc; border:2px solid ${color};`);
-      const number = this._el('div', `font-size:20px; color:${color};`, value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US') : '–');
-      number.setAttribute('translate', 'no');
-      tile.append(number, this._el('div', 'font-size:12px; color:#80532f;', label));
-      row.appendChild(tile);
-    }
-    card.appendChild(row);
-    card.appendChild(this._el('div', 'font-size:12px; color:#a07850; text-align:center; margin-top:4px;', 'Places on the story leaderboards'));
+    ]), caption('Places on all leaderboards'));
+    stats.appendChild(placesBox);
+    // Crumbs and skins are only known once the player's game sent them (or
+    // their wallet is on the server); until then the places use the whole row.
+    if (profile.crumbs != null || profile.skins != null) {
+      const collection = this._el('div');
+      collection.append(tileRow([['Crumbs', profile.crumbs, '#80532f'], ['Skins', profile.skins, '#8e3fd6']]), caption('Collection'));
+      stats.appendChild(collection);
+    } else stats.style.gridTemplateColumns = '1fr';
+    card.appendChild(stats);
     return card;
   }
 
@@ -1440,12 +1542,25 @@ export class CommunityLevels {
     return box;
   }
 
-  // A title in its rarity colour; the most expensive one in gold with a glow.
+  // A title in its rarity colour; Toast King in gold with a glow.
   _titleLabel(id, size) {
     const title = titleById(id);
-    const label = this._el('div', `font-size:${size}px; color:${TITLE_COLORS[title?.rarity] || '#80532f'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`, title?.name || '');
-    if (title?.rarity === 'royal') label.style.textShadow = '0 0 6px rgba(255,200,40,0.9), 1px 1px 0 #7a4a00';
+    const label = this._el('div', `font-size:${size}px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`, title?.name || '');
+    styleTitle(label, title);
     return label;
+  }
+
+  // "by <creator> <title> · <rest>" under a level: the creator's title in its
+  // colour right after the name. Three pieces, so i18n.js still translates
+  // "by <name>" and the rest on their own.
+  _byLine(level, rest, css) {
+    const line = this._el('div', css);
+    const by = this._el('span', '', `by ${level.author}`);
+    const tag = titleTag(level.authorTitle, '1em');
+    line.append(by);
+    if (tag) line.append(' ', tag);
+    line.append(this._el('span', '', ` · ${rest}`));
+    return line;
   }
 
   _levelRow(level) {
@@ -1460,7 +1575,7 @@ export class CommunityLevels {
     name.setAttribute('translate', 'no');
     text.appendChild(name);
     const cleared = this.cleared.has(level.id) ? ' · Cleared' : '';
-    text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', `by ${level.author} · ${countText(level.likes, 'like')}${level.recentLikes ? ` (+${level.recentLikes})` : ''} · ${countText(level.plays, 'play')}${cleared}`));
+    text.appendChild(this._byLine(level, `${countText(level.likes, 'like')}${level.recentLikes ? ` (+${level.recentLikes})` : ''} · ${countText(level.plays, 'play')}${cleared}`, 'font-size:14px; color:#80532f;'));
     const time = level.creatorTime > 0 ? ` · Creator time: ${formatTime(level.creatorTime)}` : '';
     text.appendChild(this._el('div', 'font-size:14px; color:#80532f;', `${difficultyText(level)}${time}`));
     if (level.tags) text.appendChild(this._el('div', 'font-size:14px; color:#b0392c;', tagText(level.tags)));
@@ -1504,8 +1619,8 @@ export class CommunityLevels {
     const name = this._el('div', 'font-size:28px; text-align:center;', decoded.packed.n);
     name.setAttribute('translate', 'no');
     body.appendChild(name);
-    const meta = this._el('div', 'font-size:16px; text-align:center; color:#80532f; margin:4px 0 4px;',
-      `by ${details.author} · ${countText(details.likes, 'like')} · ${countText(details.plays, 'play')} · ID ${details.id}`);
+    const meta = this._byLine(details, `${countText(details.likes, 'like')} · ${countText(details.plays, 'play')} · ID ${details.id}`,
+      'font-size:16px; text-align:center; color:#80532f; margin:4px 0 4px;');
     body.appendChild(meta);
     const tags = tagText(packedTags(decoded.packed));
     if (tags) body.appendChild(this._el('div', 'font-size:16px; text-align:center; color:#b0392c; margin:0 0 4px;', tags));
@@ -1626,7 +1741,7 @@ export class CommunityLevels {
       row.style.cursor = 'pointer';
       row.title = 'Open profile';
       row.onclick = () => this.openCreator(id, entry.username, entry.username);
-      row.append(this._el('span', '', `${index + 1}.`), this.ui.playerAvatar(entry.avatar, 28), name, this._el('span', '', formatTime(entry.time)));
+      row.append(this._el('span', '', `${index + 1}.`), this.ui.playerAvatar(entry.avatar, 28), withTitle(name, entry.title), this._el('span', '', formatTime(entry.time)));
       card.appendChild(row);
     });
     board.appendChild(card);
@@ -1654,8 +1769,11 @@ export class CommunityLevels {
     // Counts this player toward the clear rate (once per level, server-side).
     if (!LOCAL_ONLY) serverPost('/levels/start', { id: details.id }).catch(() => {});
     this.game._playCustomLevel(level, {
-      label: `${LOCAL_ONLY ? 'Local' : 'Community'} · ${packed.n}`,
-      ...(LOCAL_ONLY ? {} : { board: `c${details.id}` }),
+      label: `${localBrowse() ? 'Local' : 'Community'} · ${packed.n}`,
+      // MOD: with Mano-Loader's "Community levels" switch the level keeps its
+      // board, so other players' ghosts can be loaded (read only: nothing is
+      // sent, see onWin).
+      ...(localBrowse() ? {} : { board: `c${details.id}` }),
       onWin: (time, addLateReward, ghostFrames, addNote) => {
         this._markCleared(details.id);
         const note = override.onCleared?.(time, ghostFrames, addNote);
@@ -1680,6 +1798,8 @@ export class CommunityLevels {
           }
         }).catch(() => {});
         if (!details.mine) this.ui.setWinLike(like);
+        // Winter Event: a gift for the level's creator.
+        if (!details.mine) this.ui.setWinGift({ level: details.id, name: details.author });
         return note ? `Level cleared! · ${note}` : 'Level cleared!';
       },
       showBoardAfterWin: () => {

@@ -6,6 +6,18 @@
 
 ## Deutsch
 
+### 1.1.1 – 20. Dezember 2026
+
+Für Toast Flipper **1.0.6** und Mano-Loader **1.0.5**.
+
+- **Angepasst an Toast Flipper 1.0.5 und 1.0.6:** Die Spieldateien, die Developer Tools mitbringt (`community-levels.js`, `online-leaderboard.js`) enthalten jetzt die Änderungen beider Updates, zum Beispiel die neuen verdienten Titel, das neue Spielerprofil und den neuen Reiter **Toasters** in der Sammlung.
+- **Sammlungs-Cheat für Toaster:** Auch im Reiter **Toasters** lässt sich jeder Toaster einzeln oder alle auf einmal freischalten und sperren. Der Standard-Toaster ist immer frei. Wird der angelegte Toaster gesperrt, kommt der Standard-Toaster wieder.
+- **Wintergeschenk offline:** Im Shop gibt es offline das ganze Jahr die Geschenk-Karte des Winter-Events. Ein Geschenk kostet 1.000 Krümel aus dem Mod-Spielstand und wird mit der Animation des Spiels geöffnet. Drin ist zufällig eins der 5 Winter-Items, das du noch nicht hast. Hast du alle, ist die Karte ausgegraut. Das Spiel selbst verkauft seit 1.0.6 keine Geschenke für dich selbst mehr, Developer Tools bringt dafür eine eigene Karte mit. Online bleibt alles wie im Spiel.
+- **Danksagung:** Developer Tools ändert die Danksagung (Special Thanks) nicht mehr und bringt `ui/game-ui.js` nicht mehr mit. Es gilt die Datei des Spiels.
+- **Geister bei Community-Leveln:** Mit dem Schalter **Community-Level offline** von Mano-Loader lassen sich bei Community-Leveln jetzt wieder die Geister anderer Spieler laden (Geister-Knopf, Rennen und Zuschauen in der Bestenliste). Eigene Zeiten und Geister werden weiterhin nicht gesendet.
+- **Titel offline:** Kaufen lassen sich nur noch die Titel, die das Spiel auch verkauft. Verdiente Titel lassen sich nicht kaufen.
+- Für ältere Spielversionen passt diese Version nicht mehr.
+
 ### 1.1.0 – 18. Dezember 2026
 
 Für Toast Flipper **1.0.4** und Mano-Loader **1.0.4**. Alle Änderungen seit 1.0.2.
@@ -93,6 +105,18 @@ Erste Veröffentlichung. Für Toast Flipper **1.0.2** und Mano-Loader **1.0.0**.
 ---
 
 ## English
+
+### 1.1.1 – December 20, 2026
+
+For Toast Flipper **1.0.6** and Mano-Loader **1.0.5**.
+
+- **Updated for Toast Flipper 1.0.5 and 1.0.6:** the game files Developer Tools brings (`community-levels.js`, `online-leaderboard.js`) now contain the changes of both updates, for example the new earned titles, the new player profile and the new **Toasters** tab in the collection.
+- **Collection cheat for toasters:** on the **Toasters** tab too, every toaster can be unlocked and locked one by one or all at once. The standard toaster is always free. If the equipped toaster is locked, the standard toaster comes back.
+- **Winter gift offline:** offline, the shop has the Winter Event's gift card all year. A gift costs 1,000 crumbs from the mod save and is opened with the game's animation. It holds a random one of the 5 winter items you don't have yet. Once you have them all, the card is greyed out. Since 1.0.6 the game itself no longer sells gifts for yourself, so Developer Tools brings its own card. Online everything stays as in the game.
+- **Special Thanks:** Developer Tools no longer changes the Special Thanks and no longer brings `ui/game-ui.js`. The game's own file is used.
+- **Ghosts on community levels:** with Mano-Loader's **Community levels offline** switch, other players' ghosts can be loaded on community levels again (ghost button, Race and Watch on the leaderboard). Your own times and ghosts are still not sent.
+- **Titles offline:** only the titles the game sells can be bought. Earned titles can't be bought.
+- This version no longer fits older game versions.
 
 ### 1.1.0 – December 18, 2026
 

@@ -3,7 +3,10 @@
 //   - the notice in the main menu while the game is online
 //   - the cheats (only offline): crumbs in the shop, Super Hard in the
 //     difficulty picker, unlocking story levels in the level select,
-//     unlocking / locking skins, trails and cursors in the collection
+//     unlocking / locking skins, trails, toasters and cursors in the
+//     collection
+//   - the Winter Event gift in the shop (only offline, all year): bought with
+//     this save's crumbs and opened like the game's own gift
 //   - the translations of everything Developer Tools adds (also in the
 //     mods window)
 //
@@ -117,6 +120,7 @@ class Cheats {
     this._installShop();
     this._installCollection();
     this._installLevelSelect();
+    this._installWinterGift().catch((error) => console.warn('[Developer Tools] winter gift:', error));
   }
 
   // ---- difficulty picker: unlock / lock Super Hard ----
@@ -240,6 +244,135 @@ class Cheats {
     ui.shopNotice.textContent = 'Crumbs reset to 0.';
   }
 
+  // ---- shop: the Winter Event gift, offline ----
+  // Online, gifts go through the server while the event runs (gift-client.js),
+  // and since Toast Flipper 1.0.6 the game's Shop card only sends gifts to
+  // other players. Offline there are none, so Developer Tools has its own card
+  // to buy one for yourself (the look of the game's card from 1.0.5) and opens
+  // it with the game's own opening (ui/gift-ui.js showGiftOpening). The
+  // crumbs come from this save and the gift holds one of the winter items
+  // (GIFT_ITEMS) the player doesn't own.
+  async _installWinterGift() {
+    const ui = this.ui;
+    let giftUi;
+    let winter;
+    try {
+      [giftUi, winter] = await Promise.all([import('../ui/gift-ui.js'), import('../winter-event.js')]);
+    } catch {
+      return; // a game version without the Winter Event
+    }
+    if (typeof giftUi.showGiftOpening !== 'function' || !Array.isArray(winter.GIFT_ITEMS)) return;
+    this.winter = winter;
+    this.giftUi = giftUi;
+    const shopCard = this._giftShopCard(() => this.buyWinterGift());
+    shopCard.card.dataset.devToolsGift = '1';
+    const cheats = this;
+    // gift-client.js sets onShopShown after the wallet sync, maybe after this
+    // runs: the wrapper keeps whatever the game sets and calls it first.
+    let gameHook = ui.onShopShown;
+    Object.defineProperty(ui, 'onShopShown', {
+      configurable: true,
+      get() {
+        return function devToolsShopShown(container) {
+          const result = gameHook?.call(this, container);
+          // The game's own card (online during the event) stays the only one.
+          const gameCard = [...container.children].some((child) => child !== shopCard.card
+            && child.querySelector?.('img[src$="giftsilhouette.png"]'));
+          if (!gameCard) {
+            shopCard.update({ left: cheats._winterGiftsLeft().length });
+            container.appendChild(shopCard.card);
+          }
+          return result;
+        };
+      },
+      set(value) { gameHook = value; },
+    });
+  }
+
+  // The gift card for the Shop. → { card, update({ left }) }
+  _giftShopCard(onBuy) {
+    const ui = this.ui;
+    const price = this.winter.GIFT_PRICE;
+    const card = document.createElement('section');
+    card.style.cssText = 'box-sizing:border-box; display:flex; align-items:center; gap:18px; padding:12px 16px; border:2px solid rgba(110,150,190,0.6); border-radius:14px; background:linear-gradient(145deg,rgba(236,243,250,0.95),rgba(205,220,234,0.95));';
+    const icon = document.createElement('img');
+    icon.src = 'assets/ui/giftsilhouette.png';
+    icon.alt = '';
+    icon.draggable = false;
+    icon.style.cssText = 'flex:0 0 auto; width:92px; height:92px; object-fit:contain;';
+    const info = document.createElement('div');
+    info.style.cssText = 'min-width:0; flex:1; text-align:left;';
+    const heading = document.createElement('div');
+    heading.textContent = 'Winter Gift';
+    heading.style.cssText = 'color:#2d4256; font-size:22px; font-weight:bold; margin-bottom:4px;';
+    const text = document.createElement('div');
+    text.textContent = 'A winter skin you don\'t have yet';
+    text.style.cssText = 'color:#4d6b86; font-size:13px; margin-bottom:6px;';
+    const button = ui._actionButton('');
+    button.style.cssText += ' width:100%; background:#5d7f9f;';
+    button.onclick = async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try { await onBuy(); } finally { button.disabled = false; }
+    };
+    info.append(heading, text, button);
+    card.append(icon, info);
+    return {
+      card,
+      update({ left }) {
+        const full = left <= 0;
+        button.textContent = full ? 'You have every winter gift' : `Buy · ${price.toLocaleString('en-US')} crumbs`;
+        button.disabled = full;
+        button.style.opacity = full ? '0.6' : '';
+      },
+    };
+  }
+
+  _winterGiftsLeft() {
+    const owned = this.game.shopOwned || {};
+    return (this.winter?.GIFT_ITEMS || []).filter((id) => !owned[id]);
+  }
+
+  // Buys a gift with this save's crumbs and opens it. The item is saved
+  // before the opening starts, so closing the game halfway loses nothing.
+  async buyWinterGift() {
+    const game = this.game;
+    const ui = this.ui;
+    const price = this.winter.GIFT_PRICE;
+    const showShop = (notice = '') => ui.showShop(game.shopOwned, game.crumbs, notice, game.selectedSkin, game.selectedTrail);
+    const left = this._winterGiftsLeft();
+    if (!left.length) return;
+    if (!game.shopOwned || typeof game._saveShopOwned !== 'function') {
+      showShop('The gift is not connected (community-levels.js missing?).');
+      return;
+    }
+    if (!(game.crumbs >= price)) {
+      showShop(`You need ${price.toLocaleString('en-US')} crumbs for a gift.`);
+      return;
+    }
+    const item = left[Math.floor(Math.random() * left.length)];
+    game.crumbs -= price;
+    try {
+      localStorage.setItem('toast_toss_crumbs', String(game.crumbs));
+    } catch { /* kept for this session */ }
+    ui.setCurrency?.(game.crumbs);
+    game.shopOwned[item] = true;
+    game._saveShopOwned();
+    ui.collectionOwned = game.shopOwned;
+    const audio = game.audioManager;
+    this.giftUi.showGiftOpening(ui, {
+      self: true,
+      sounds: {
+        tap: (units) => { audio?.unlock?.(); audio?.playToastPackUpgrade?.(units); },
+        reveal: () => audio?.playToastPackReward?.(4),
+      },
+      open: async () => item,
+      onCollection: () => ui.showCollection(game.shopOwned, game.selectedSkin, game.selectedTrail),
+      onDone: () => (typeof game._showShop === 'function' ? game._showShop() : showShop()),
+      doneLabel: 'Back to Shop',
+    });
+  }
+
   // ---- collection: unlock / lock skins, trails and cursors ----
   _installCollection() {
     const ui = this.ui;
@@ -251,7 +384,7 @@ class Cheats {
     ui._renderCollectionCard = function devToolsCollectionCard(item, rarityColor) {
       const result = renderCard.call(this, item, rarityColor);
       const card = this.collectionGrid.lastElementChild;
-      const isDefault = item.id === 'classicToast' || item.defaultTrail;
+      const isDefault = cheats._isDefaultItem(item);
       const owned = isDefault || Boolean(this.collectionOwned?.[item.id]);
       if (card?.tagName === 'ARTICLE') {
         if (!owned) card.appendChild(cheats._unlockButton(() => cheats.unlockCosmetics([item.id])));
@@ -288,9 +421,10 @@ class Cheats {
       } else {
         // Counted over the whole tab: secret items the game still hides are
         // included, so "Unlock all" reveals them too.
-        const isTrailTab = this.collectionTab === 'trail';
-        const tabItems = (this.shopCatalog || []).filter((item) => (isTrailTab ? item.category === 'trail' : Boolean(item.imageKey)));
-        const isDefault = (item) => item.id === 'classicToast' || item.defaultTrail;
+        const tab = this.collectionTab;
+        const tabItems = (this.shopCatalog || []).filter((item) => (tab === 'trail' || tab === 'toaster'
+          ? item.category === tab : Boolean(item.imageKey)));
+        const isDefault = (item) => cheats._isDefaultItem(item);
         const locked = tabItems.filter((item) => !(isDefault(item) || this.collectionOwned?.[item.id])).map((item) => item.id);
         const lockable = tabItems.filter((item) => !isDefault(item) && this.collectionOwned?.[item.id]).map((item) => item.id);
         cheats._allRow(locked.length, () => cheats.unlockCosmetics(locked), lockable.length, () => cheats.lockCosmetics(lockable));
@@ -356,8 +490,8 @@ class Cheats {
     this._collectionDone(item ? `${item.name} unlocked!` : `${ids.length} items unlocked!`);
   }
 
-  // Takes skins / trails away again. One that is equipped is swapped for the
-  // classic toast / default trail first, through the game's own equip.
+  // Takes skins / trails / toasters away again. One that is equipped is
+  // swapped for the default one first, through the game's own equip.
   lockCosmetics(ids) {
     const game = this.game;
     const ui = this.ui;
@@ -371,15 +505,28 @@ class Cheats {
       const defaultTrail = ui.shopCatalog.find((item) => item.defaultTrail);
       if (defaultTrail) ui.onCollectionEquip?.(defaultTrail.id);
     }
+    // Toasters (since Toast Flipper 1.0.5): back to the standard toaster.
+    if (game.selectedToaster && removing.has(game.selectedToaster)) {
+      const defaultToaster = ui.shopCatalog.find((item) => item.defaultToaster);
+      if (defaultToaster) ui.onCollectionEquip?.(defaultToaster.id);
+    }
     for (const id of removing) {
-      if (id !== 'classicToast') delete game.shopOwned[id];
+      const item = ui.shopCatalog.find((entry) => entry.id === id);
+      if (!item || !this._isDefaultItem(item)) delete game.shopOwned[id];
     }
     game._saveShopOwned();
     ui.collectionOwned = game.shopOwned;
     if (game.selectedSkin) ui.selectedSkin = game.selectedSkin;
     if (game.selectedTrail) ui.selectedTrail = game.selectedTrail;
+    if (game.selectedToaster) ui.selectedToaster = game.selectedToaster;
     const item = ids.length === 1 ? ui.shopCatalog.find((entry) => entry.id === ids[0]) : null;
     this._collectionDone(item ? `${item.name} locked.` : `${ids.length} items locked.`);
+  }
+
+  // Items every player has: the classic toast, the default trails and (since
+  // Toast Flipper 1.0.5) the standard toaster.
+  _isDefaultItem(item) {
+    return item.id === 'classicToast' || Boolean(item.defaultTrail) || Boolean(item.defaultToaster);
   }
 
   // Cursors unlocked by hand (podium-cursors.js of Developer Tools).
